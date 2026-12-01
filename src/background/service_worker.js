@@ -1,7 +1,7 @@
 // Background service worker coordinating context menu modules.
 
 import { STORAGE_KEYS, ensureDefaultSearches } from "../shared/storage.js";
-import { handleSearchMenuClick, registerSearchMenus } from "./search_menu.js";
+import { executeSearchById, handleSearchMenuClick, registerSearchMenus } from "./search_menu.js";
 
 // Serialize menu rebuilds to prevent duplicate ID errors on rapid updates.
 let rebuildQueue = Promise.resolve();
@@ -53,4 +53,25 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   handleSearchMenuClick(info, tab).catch((err) => {
     console.error("Error handling context menu click:", err);
   });
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message && message.type === "EXECUTE_SEARCH_ACTION") {
+    executeSearchById(
+      message.searchId,
+      {
+        selectionText: message.selectionText,
+        pageUrl: message.pageUrl,
+        pageTitle: message.pageTitle
+      },
+      sender.tab
+    )
+      .then(() => sendResponse({ ok: true }))
+      .catch((err) => {
+        console.error("Error executing floating popover action:", err);
+        sendResponse({ ok: false, error: err.message });
+      });
+    return true;
+  }
+  return false;
 });

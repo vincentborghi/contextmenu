@@ -2,7 +2,12 @@
 // for URL searches and generic form-autofill contextual actions.
 
 export const STORAGE_KEYS = Object.freeze({
-  SEARCH_ENGINES: "searchEngines"
+  SEARCH_ENGINES: "searchEngines",
+  UI_SETTINGS: "uiSettings"
+});
+
+export const DEFAULT_UI_SETTINGS = Object.freeze({
+  selectionPopoverEnabled: true
 });
 
 export const SEARCH_TYPES = Object.freeze({
@@ -341,4 +346,31 @@ export async function resetDefaultSearches() {
   const defaults = cloneDefaultSearches();
   await saveSearches(defaults);
   return defaults;
+}
+
+/**
+ * Loads UI settings from chrome.storage.sync with defaults applied.
+ */
+export async function getUiSettings() {
+  const data = await chrome.storage.sync.get(STORAGE_KEYS.UI_SETTINGS);
+  const stored = data[STORAGE_KEYS.UI_SETTINGS];
+  if (!stored || typeof stored !== "object") {
+    return { ...DEFAULT_UI_SETTINGS };
+  }
+  return {
+    ...DEFAULT_UI_SETTINGS,
+    selectionPopoverEnabled: stored.selectionPopoverEnabled !== false
+  };
+}
+
+/**
+ * Saves UI settings to chrome.storage.sync.
+ */
+export async function saveUiSettings(settings) {
+  const merged = {
+    ...DEFAULT_UI_SETTINGS,
+    selectionPopoverEnabled: settings?.selectionPopoverEnabled !== false
+  };
+  await chrome.storage.sync.set({ [STORAGE_KEYS.UI_SETTINGS]: merged });
+  return merged;
 }

@@ -7,10 +7,12 @@ import {
   SUBMIT_MODES,
   createSearchId,
   getSearches,
+  getUiSettings,
   reorderList,
   resetDefaultSearches,
   sanitizeSearchList,
   saveSearches,
+  saveUiSettings,
   validateSearchInput
 } from "../shared/storage.js";
 
@@ -35,6 +37,7 @@ const exportBtn = document.getElementById("export-btn");
 const importBtn = document.getElementById("import-btn");
 const importFileEl = document.getElementById("import-file");
 const resetBtn = document.getElementById("reset-btn");
+const togglePopoverEl = document.getElementById("toggle-selection-popover");
 
 let searches = [];
 let editingId = null;
@@ -571,8 +574,27 @@ resetBtn.addEventListener("click", () => {
   });
 });
 
+togglePopoverEl.addEventListener("change", () => {
+  saveUiSettings({ selectionPopoverEnabled: togglePopoverEl.checked })
+    .then(() => {
+      showBanner(
+        togglePopoverEl.checked
+          ? "Floating selection quick-menu enabled."
+          : "Floating selection quick-menu disabled.",
+        "success"
+      );
+    })
+    .catch((err) => {
+      console.error("Failed to save UI settings:", err);
+      showBanner("Could not save setting.", "error");
+    });
+});
+
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName === "sync" && Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.SEARCH_ENGINES)) {
+  if (areaName !== "sync") {
+    return;
+  }
+  if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.SEARCH_ENGINES)) {
     getSearches()
       .then((loaded) => {
         searches = loaded;
@@ -580,14 +602,22 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       })
       .catch((err) => console.error("Failed to reload searches:", err));
   }
+  if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.UI_SETTINGS)) {
+    getUiSettings()
+      .then((settings) => {
+        togglePopoverEl.checked = settings.selectionPopoverEnabled;
+      })
+      .catch((err) => console.error("Failed to reload UI settings:", err));
+  }
 });
 
-getSearches()
-  .then((loaded) => {
-    searches = loaded;
+Promise.all([getSearches(), getUiSettings()])
+  .then(([loadedSearches, uiSettings]) => {
+    searches = loadedSearches;
+    togglePopoverEl.checked = uiSettings.selectionPopoverEnabled;
     renderSearches();
   })
   .catch((err) => {
-    console.error("Failed to load searches:", err);
+    console.error("Failed to load settings:", err);
     showBanner("Could not load actions.", "error");
   });

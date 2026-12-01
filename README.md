@@ -5,6 +5,7 @@ A Manifest V3 Chrome extension that adds a customizable right-click context menu
 ## Features
 
 - **Contextual Menu (`Search...`)**: Select text on any web page, right-click, and trigger a URL search or a generic form autofill in a new active tab next to the current tab.
+- **Floating Selection Quick-Menu**: Selecting text displays a small green mouse icon right next to the cursor; hovering or clicking it opens the compact action menu immediately under the cursor (toggleable in Options).
 - **Two Action Modes**:
   - **URL Search (`type: "url"`)**: Replaces `%s` in any `http://` or `https://` URL with the URI-encoded selection.
   - **Form Autofill (`type: "autofill"`)**: Opens any target URL, waits for the matching CSS selector (including `<input>`, `<textarea>`, `contenteditable`, and open Shadow DOM), fills a text template (`%s`, `%url`, `%title`), and optionally submits (`none`, `enter`, or `click` on a button selector).

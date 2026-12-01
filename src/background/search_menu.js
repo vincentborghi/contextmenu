@@ -49,37 +49,30 @@ export async function registerSearchMenus() {
 }
 
 /**
- * Handles clicks on contextual search and autofill items.
- * Returns true if the click belonged to the search module, false otherwise.
+ * Executes a configured search or autofill action by ID.
  */
-export async function handleSearchMenuClick(info, tab) {
-  const menuItemId = String(info.menuItemId ?? "");
-  if (!menuItemId.startsWith(SEARCH_ITEM_PREFIX)) {
-    return false;
-  }
-
-  const selectionText = (info.selectionText ?? "").trim();
+export async function executeSearchById(searchId, context, tab) {
+  const selectionText = String(context?.selectionText ?? "").trim();
   if (!selectionText) {
-    return true;
+    return;
   }
 
-  const searchId = menuItemId.slice(SEARCH_ITEM_PREFIX.length);
   const searches = await getSearches();
   const target = searches.find((item) => item.id === searchId);
 
   if (!target) {
-    console.warn("Search definition not found for menu item:", searchId);
-    return true;
+    console.warn("Search definition not found for item:", searchId);
+    return;
   }
 
   if (target.type === SEARCH_TYPES.AUTOFILL) {
     const renderedText = renderTextTemplate(target.template, {
       selection: selectionText,
-      pageUrl: info.pageUrl ?? tab?.url ?? "",
-      pageTitle: tab?.title ?? ""
+      pageUrl: context?.pageUrl ?? tab?.url ?? "",
+      pageTitle: context?.pageTitle ?? tab?.title ?? ""
     });
     await executeAutofillAction(target, renderedText, tab);
-    return true;
+    return;
   }
 
   const destinationUrl = buildSearchUrl(target.url, selectionText);
@@ -93,5 +86,27 @@ export async function handleSearchMenuClick(info, tab) {
   }
 
   await chrome.tabs.create(tabOptions);
+}
+
+/**
+ * Handles clicks on contextual search and autofill items.
+ * Returns true if the click belonged to the search module, false otherwise.
+ */
+export async function handleSearchMenuClick(info, tab) {
+  const menuItemId = String(info.menuItemId ?? "");
+  if (!menuItemId.startsWith(SEARCH_ITEM_PREFIX)) {
+    return false;
+  }
+
+  const searchId = menuItemId.slice(SEARCH_ITEM_PREFIX.length);
+  await executeSearchById(
+    searchId,
+    {
+      selectionText: info.selectionText,
+      pageUrl: info.pageUrl,
+      pageTitle: tab?.title
+    },
+    tab
+  );
   return true;
 }

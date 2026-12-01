@@ -1,0 +1,456 @@
+// Floating selection popover rendered inside an isolated Shadow DOM.
+// Shows a small green mouse pill near the cursor after selecting text;
+// hovering or clicking the pill opens the configured actions right under the cursor.
+
+(function initSelectionPopover() {
+  if (window.__ccmSelectionPopoverLoaded) {
+    return;
+  }
+  window.__ccmSelectionPopoverLoaded = true;
+
+  const STORAGE_KEY_SEARCHES = "searchEngines";
+  const STORAGE_KEY_UI = "uiSettings";
+  const HOST_ID = "ccm-selection-popover-host";
+
+  let enabled = true;
+  let actions = [];
+  let currentSelectionText = "";
+  let hostEl = null;
+  let pillBtn = null;
+  let menuEl = null;
+  let isMenuOpen = false;
+  let hideMenuTimer = null;
+  let anchorX = 0;
+  let anchorY = 0;
+
+  function loadInitialState() {
+    chrome.storage.sync.get([STORAGE_KEY_SEARCHES, STORAGE_KEY_UI], (data) => {
+      if (chrome.runtime.lastError) {
+        return;
+      }
+      if (Array.isArray(data[STORAGE_KEY_SEARCHES])) {
+        actions = data[STORAGE_KEY_SEARCHES];
+      }
+      if (data[STORAGE_KEY_UI] && typeof data[STORAGE_KEY_UI] === "object") {
+        enabled = data[STORAGE_KEY_UI].selectionPopoverEnabled !== false;
+      }
+      if (!enabled) {
+        hidePopover();
+      }
+    });
+  }
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== "sync") {
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEY_SEARCHES)) {
+      const next = changes[STORAGE_KEY_SEARCHES].newValue;
+      actions = Array.isArray(next) ? next : [];
+      if (isMenuOpen) {
+        renderMenuItems();
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEY_UI)) {
+      const nextUi = changes[STORAGE_KEY_UI].newValue;
+      enabled = !nextUi || nextUi.selectionPopoverEnabled !== false;
+      if (!enabled) {
+        hidePopover();
+      }
+    }
+  });
+
+  function ensureDom() {
+    if (hostEl && document.documentElement.contains(hostEl)) {
+      return;
+    }
+
+    hostEl = document.createElement("div");
+    hostEl.id = HOST_ID;
+    hostEl.style.position = "fixed";
+    hostEl.style.top = "0";
+    hostEl.style.left = "0";
+    hostEl.style.zIndex = "2147483647";
+    hostEl.style.pointerEvents = "none";
+    hostEl.style.display = "none";
+
+    const shadow = hostEl.attachShadow({ mode: "open" });
+
+    const style = document.createElement("style");
+    style.textContent = `
+      :host {
+        all: initial;
+      }
+      .wrapper {
+        position: fixed;
+        pointer-events: auto;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 13px;
+        color: #0f172a;
+      }
+      .pill {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        border-radius: 8px;
+        background: #ffffff;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+      }
+      .pill:hover {
+        transform: scale(1.06);
+        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.24);
+      }
+      .menu {
+        position: fixed;
+        min-width: 190px;
+        max-width: 280px;
+        max-height: 360px;
+        overflow-y: auto;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 9px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+        padding: 5px;
+        display: none;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .menu.open {
+        display: flex;
+      }
+      .menu-header {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+        padding: 4px 8px 3px;
+        user-select: none;
+      }
+      .menu-item {
+        width: 100%;
+        border: none;
+        background: transparent;
+        color: #0f172a;
+        font-family: inherit;
+        font-size: 13px;
+        text-align: left;
+        padding: 6px 9px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .menu-item:hover {
+        background: #eff6ff;
+        color: #1d4ed8;
+      }
+      .menu-item-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .menu-item-tag {
+        font-size: 10px;
+        font-weight: 600;
+        padding: 1px 5px;
+        border-radius: 999px;
+        background: #dcfce7;
+        color: #15803d;
+        flex-shrink: 0;
+      }
+    `;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "wrapper";
+
+    pillBtn = document.createElement("button");
+    pillBtn.type = "button";
+    pillBtn.className = "pill";
+    pillBtn.title = "Custom Context Menu";
+    pillBtn.setAttribute("aria-label", "Open Custom Context Menu");
+
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+
+    const rect = document.createElementNS(svgNS, "rect");
+    rect.setAttribute("x", "4");
+    rect.setAttribute("y", "1.5");
+    rect.setAttribute("width", "16");
+    rect.setAttribute("height", "21");
+    rect.setAttribute("rx", "7");
+    rect.setAttribute("fill", "#16a34a");
+
+    const path = document.createElementNS(svgNS, "path");
+    path.setAttribute("d", "M12.8 3.2 H13.5 A4.8 4.8 0 0 1 18.3 8 V10.8 H12.8 Z");
+    path.setAttribute("fill", "#ffffff");
+
+    svg.appendChild(rect);
+    svg.appendChild(path);
+    pillBtn.appendChild(svg);
+
+    menuEl = document.createElement("div");
+    menuEl.className = "menu";
+    menuEl.setAttribute("role", "menu");
+
+    // Prevent mousedown inside the popover from clearing the page text selection.
+    wrapper.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+
+    pillBtn.addEventListener("mouseenter", () => {
+      cancelHideMenuTimer();
+      openMenu();
+    });
+
+    pillBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelHideMenuTimer();
+      openMenu();
+    });
+
+    pillBtn.addEventListener("mouseleave", () => {
+      scheduleHideMenu();
+    });
+
+    menuEl.addEventListener("mouseenter", () => {
+      cancelHideMenuTimer();
+    });
+
+    menuEl.addEventListener("mouseleave", () => {
+      scheduleHideMenu();
+    });
+
+    wrapper.appendChild(pillBtn);
+    wrapper.appendChild(menuEl);
+    shadow.appendChild(style);
+    shadow.appendChild(wrapper);
+
+    document.documentElement.appendChild(hostEl);
+  }
+
+  function cancelHideMenuTimer() {
+    if (hideMenuTimer) {
+      clearTimeout(hideMenuTimer);
+      hideMenuTimer = null;
+    }
+  }
+
+  function scheduleHideMenu() {
+    cancelHideMenuTimer();
+    hideMenuTimer = setTimeout(() => {
+      closeMenu();
+    }, 200);
+  }
+
+  function renderMenuItems() {
+    menuEl.textContent = "";
+
+    const header = document.createElement("div");
+    header.className = "menu-header";
+    header.textContent = "Search...";
+    menuEl.appendChild(header);
+
+    for (const item of actions) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "menu-item";
+      btn.setAttribute("role", "menuitem");
+
+      const label = document.createElement("span");
+      label.className = "menu-item-label";
+      label.textContent = item.name;
+      btn.appendChild(label);
+
+      if (item.type === "autofill") {
+        const tag = document.createElement("span");
+        tag.className = "menu-item-tag";
+        tag.textContent = "Fill";
+        btn.appendChild(tag);
+      }
+
+      btn.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const selectionCopy = currentSelectionText;
+        hidePopover();
+
+        chrome.runtime.sendMessage({
+          type: "EXECUTE_SEARCH_ACTION",
+          searchId: item.id,
+          selectionText: selectionCopy,
+          pageUrl: window.location.href,
+          pageTitle: document.title
+        });
+      });
+
+      menuEl.appendChild(btn);
+    }
+  }
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(value, max));
+  }
+
+  function showPillAt(clientX, clientY) {
+    if (!enabled || actions.length === 0) {
+      return;
+    }
+
+    ensureDom();
+    closeMenu();
+
+    const margin = 8;
+    const pillSize = 28;
+    const x = clamp(clientX + 10, margin, window.innerWidth - pillSize - margin);
+    const y = clamp(clientY + 10, margin, window.innerHeight - pillSize - margin);
+
+    anchorX = x;
+    anchorY = y;
+
+    const wrapper = hostEl.shadowRoot.querySelector(".wrapper");
+    wrapper.style.left = x + "px";
+    wrapper.style.top = y + "px";
+    hostEl.style.display = "block";
+  }
+
+  function openMenu() {
+    if (!hostEl || actions.length === 0) {
+      return;
+    }
+
+    renderMenuItems();
+    menuEl.classList.add("open");
+    isMenuOpen = true;
+
+    const margin = 8;
+    const menuRect = menuEl.getBoundingClientRect();
+    let left = anchorX;
+    let top = anchorY + 32;
+
+    if (left + menuRect.width > window.innerWidth - margin) {
+      left = window.innerWidth - menuRect.width - margin;
+    }
+    if (top + menuRect.height > window.innerHeight - margin) {
+      top = anchorY - menuRect.height - 4;
+    }
+
+    left = clamp(left, margin, Math.max(margin, window.innerWidth - menuRect.width - margin));
+    top = clamp(top, margin, Math.max(margin, window.innerHeight - menuRect.height - margin));
+
+    menuEl.style.left = left + "px";
+    menuEl.style.top = top + "px";
+  }
+
+  function closeMenu() {
+    if (menuEl) {
+      menuEl.classList.remove("open");
+    }
+    isMenuOpen = false;
+  }
+
+  function hidePopover() {
+    cancelHideMenuTimer();
+    closeMenu();
+    if (hostEl) {
+      hostEl.style.display = "none";
+    }
+    currentSelectionText = "";
+  }
+
+  function isEventInsideHost(event) {
+    if (!hostEl) {
+      return false;
+    }
+    const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+    return path.includes(hostEl);
+  }
+
+  function getActiveSelectionText() {
+    const active = document.activeElement;
+    if (
+      active &&
+      (active.tagName === "TEXTAREA" ||
+        (active.tagName === "INPUT" &&
+          /^(text|search|url|tel|email)$/i.test(active.type || "text")))
+    ) {
+      const start = active.selectionStart;
+      const end = active.selectionEnd;
+      if (typeof start === "number" && typeof end === "number" && end > start) {
+        return active.value.slice(start, end).trim();
+      }
+    }
+
+    const sel = window.getSelection();
+    return sel ? sel.toString().trim() : "";
+  }
+
+  document.addEventListener(
+    "mouseup",
+    (event) => {
+      if (!enabled || event.button !== 0 || isEventInsideHost(event)) {
+        return;
+      }
+
+      const clientX = event.clientX;
+      const clientY = event.clientY;
+
+      setTimeout(() => {
+        const text = getActiveSelectionText();
+        if (text.length > 0) {
+          currentSelectionText = text;
+          showPillAt(clientX, clientY);
+        } else {
+          hidePopover();
+        }
+      }, 15);
+    },
+    true
+  );
+
+  document.addEventListener(
+    "mousedown",
+    (event) => {
+      if (isEventInsideHost(event)) {
+        return;
+      }
+      hidePopover();
+    },
+    true
+  );
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      hidePopover();
+    }
+  });
+
+  window.addEventListener(
+    "scroll",
+    (event) => {
+      if (isEventInsideHost(event)) {
+        return;
+      }
+      hidePopover();
+    },
+    true
+  );
+
+  loadInitialState();
+})();
