@@ -12,7 +12,8 @@ export const DEFAULT_UI_SETTINGS = Object.freeze({
 
 export const SEARCH_TYPES = Object.freeze({
   URL: "url",
-  AUTOFILL: "autofill"
+  AUTOFILL: "autofill",
+  SEPARATOR: "separator"
 });
 
 export const SUBMIT_MODES = Object.freeze({
@@ -50,6 +51,10 @@ export const DEFAULT_SEARCHES = Object.freeze([
     type: SEARCH_TYPES.URL,
     name: "Wikipedia",
     url: "https://fr.wikipedia.org/wiki/Special:Search?search=%s"
+  },
+  {
+    id: "default-sep-ai",
+    type: SEARCH_TYPES.SEPARATOR
   },
   {
     id: "default-gemini",
@@ -115,9 +120,18 @@ export function normalizeSearchEntry(entry) {
     return null;
   }
 
+  const id = typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : createSearchId();
+
+  if (entry.type === SEARCH_TYPES.SEPARATOR) {
+    return {
+      id,
+      type: SEARCH_TYPES.SEPARATOR
+    };
+  }
+
   const type = entry.type === SEARCH_TYPES.AUTOFILL ? SEARCH_TYPES.AUTOFILL : SEARCH_TYPES.URL;
   const base = {
-    id: typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : createSearchId(),
+    id,
     type,
     name: String(entry.name ?? "").trim(),
     url: String(entry.url ?? "").trim()
@@ -150,6 +164,15 @@ export function validateSearchInput(inputOrName, rawUrl) {
     typeof inputOrName === "object" && inputOrName !== null
       ? inputOrName
       : { type: SEARCH_TYPES.URL, name: inputOrName, url: rawUrl };
+
+  if (input.type === SEARCH_TYPES.SEPARATOR) {
+    return {
+      valid: true,
+      cleaned: {
+        type: SEARCH_TYPES.SEPARATOR
+      }
+    };
+  }
 
   const type = input.type === SEARCH_TYPES.AUTOFILL ? SEARCH_TYPES.AUTOFILL : SEARCH_TYPES.URL;
   const name = String(input.name ?? "").trim();

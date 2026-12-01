@@ -38,6 +38,7 @@ const importBtn = document.getElementById("import-btn");
 const importFileEl = document.getElementById("import-file");
 const resetBtn = document.getElementById("reset-btn");
 const togglePopoverEl = document.getElementById("toggle-selection-popover");
+const addSeparatorBtn = document.getElementById("add-separator-btn");
 
 let searches = [];
 let editingId = null;
@@ -157,7 +158,8 @@ function attachDragHandlers(li, index) {
 }
 
 function renderSearches() {
-  totalCountEl.textContent = String(searches.length);
+  const actionCount = searches.filter((item) => item.type !== SEARCH_TYPES.SEPARATOR).length;
+  totalCountEl.textContent = String(actionCount);
   searchListEl.textContent = "";
 
   if (searches.length === 0) {
@@ -171,7 +173,10 @@ function renderSearches() {
     const li = document.createElement("li");
     li.className = "search-row";
 
-    if (editingId === item.id) {
+    if (item.type === SEARCH_TYPES.SEPARATOR) {
+      li.classList.add("separator-row");
+      renderSeparatorRow(li, item, index);
+    } else if (editingId === item.id) {
       li.classList.add("editing");
       renderEditRow(li, item);
     } else {
@@ -180,6 +185,62 @@ function renderSearches() {
 
     searchListEl.appendChild(li);
   });
+}
+
+function renderSeparatorRow(li, item, index) {
+  const handle = createDragHandle();
+
+  const preview = document.createElement("div");
+  preview.className = "separator-preview";
+
+  const leftLine = document.createElement("span");
+  leftLine.className = "separator-line";
+
+  const label = document.createElement("span");
+  label.className = "separator-label";
+  label.textContent = "Separator";
+
+  const rightLine = document.createElement("span");
+  rightLine.className = "separator-line";
+
+  preview.appendChild(leftLine);
+  preview.appendChild(label);
+  preview.appendChild(rightLine);
+
+  const actions = document.createElement("div");
+  actions.className = "search-row-actions";
+
+  const upBtn = document.createElement("button");
+  upBtn.type = "button";
+  upBtn.className = "btn btn-secondary btn-sm";
+  upBtn.textContent = "Up";
+  upBtn.disabled = index === 0;
+  upBtn.title = "Move up";
+  upBtn.addEventListener("click", () => moveSearch(index, -1));
+
+  const downBtn = document.createElement("button");
+  downBtn.type = "button";
+  downBtn.className = "btn btn-secondary btn-sm";
+  downBtn.textContent = "Down";
+  downBtn.disabled = index === searches.length - 1;
+  downBtn.title = "Move down";
+  downBtn.addEventListener("click", () => moveSearch(index, 1));
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "btn btn-danger-outline btn-sm";
+  deleteBtn.textContent = "Delete";
+  deleteBtn.addEventListener("click", () => deleteSearch(item.id));
+
+  actions.appendChild(upBtn);
+  actions.appendChild(downBtn);
+  actions.appendChild(deleteBtn);
+
+  li.appendChild(handle);
+  li.appendChild(preview);
+  li.appendChild(actions);
+
+  attachDragHandlers(li, index);
 }
 
 function renderReadRow(li, item, index) {
@@ -564,6 +625,24 @@ importFileEl.addEventListener("change", () => {
   handleImportFile(file).catch((err) => {
     console.error("Failed to import JSON:", err);
     showBanner("Could not import file.", "error");
+  });
+});
+
+async function handleAddSeparator() {
+  const newEntry = {
+    id: createSearchId(),
+    type: SEARCH_TYPES.SEPARATOR
+  };
+  searches = [...searches, newEntry];
+  await saveSearches(searches);
+  renderSearches();
+  showBanner("Separator added. Drag it or use Up/Down to position it.", "success");
+}
+
+addSeparatorBtn.addEventListener("click", () => {
+  handleAddSeparator().catch((err) => {
+    console.error("Failed to add separator:", err);
+    showBanner("Could not add separator.", "error");
   });
 });
 

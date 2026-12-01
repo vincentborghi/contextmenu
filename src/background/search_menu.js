@@ -27,8 +27,9 @@ function createMenuItem(properties) {
  */
 export async function registerSearchMenus() {
   const searches = await getSearches();
+  const hasActions = searches.some((item) => item.type !== SEARCH_TYPES.SEPARATOR);
 
-  if (!searches.length) {
+  if (!hasActions) {
     return;
   }
 
@@ -39,6 +40,16 @@ export async function registerSearchMenus() {
   });
 
   for (const item of searches) {
+    if (item.type === SEARCH_TYPES.SEPARATOR) {
+      await createMenuItem({
+        id: SEARCH_ITEM_PREFIX + item.id,
+        parentId: SEARCH_ROOT_MENU_ID,
+        type: "separator",
+        contexts: ["selection"]
+      });
+      continue;
+    }
+
     await createMenuItem({
       id: SEARCH_ITEM_PREFIX + item.id,
       parentId: SEARCH_ROOT_MENU_ID,

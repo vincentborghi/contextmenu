@@ -169,6 +169,11 @@
         color: #15803d;
         flex-shrink: 0;
       }
+      .menu-separator {
+        border: none;
+        border-top: 1px solid #e2e8f0;
+        margin: 4px 6px;
+      }
     `;
 
     const wrapper = document.createElement("div");
@@ -268,6 +273,14 @@
     menuEl.appendChild(header);
 
     for (const item of actions) {
+      if (item.type === "separator") {
+        const hr = document.createElement("hr");
+        hr.className = "menu-separator";
+        hr.setAttribute("role", "separator");
+        menuEl.appendChild(hr);
+        continue;
+      }
+
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "menu-item";
@@ -308,8 +321,12 @@
     return Math.max(min, Math.min(value, max));
   }
 
+  function hasRunnableActions() {
+    return actions.some((item) => item && item.type !== "separator");
+  }
+
   function showPillAt(clientX, clientY) {
-    if (!enabled || actions.length === 0) {
+    if (!enabled || !hasRunnableActions()) {
       return;
     }
 
@@ -331,7 +348,7 @@
   }
 
   function openMenu() {
-    if (!hostEl || actions.length === 0) {
+    if (!hostEl || !hasRunnableActions()) {
       return;
     }
 

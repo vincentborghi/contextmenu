@@ -18,6 +18,7 @@ const nameInputEl = document.getElementById("search-name");
 const urlInputEl = document.getElementById("search-url");
 const messageEl = document.getElementById("form-message");
 const openOptionsBtn = document.getElementById("open-options-btn");
+const addSeparatorBtn = document.getElementById("add-separator-btn");
 
 let currentSearches = [];
 let draggedIndex = null;
@@ -122,7 +123,8 @@ function attachDragHandlers(li, index) {
 
 function renderList(searches) {
   currentSearches = searches;
-  searchCountEl.textContent = String(searches.length);
+  const actionCount = searches.filter((item) => item.type !== SEARCH_TYPES.SEPARATOR).length;
+  searchCountEl.textContent = String(actionCount);
   searchListEl.textContent = "";
 
   if (searches.length === 0) {
@@ -137,28 +139,52 @@ function renderList(searches) {
     li.className = "search-item";
 
     const handle = createDragHandle();
+    li.appendChild(handle);
 
-    const info = document.createElement("div");
-    info.className = "search-info";
+    if (item.type === SEARCH_TYPES.SEPARATOR) {
+      li.classList.add("separator-item");
 
-    const nameEl = document.createElement("div");
-    nameEl.className = "search-name";
-    nameEl.textContent = item.name;
+      const preview = document.createElement("div");
+      preview.className = "separator-preview";
 
-    if (item.type === SEARCH_TYPES.AUTOFILL) {
-      const pill = document.createElement("span");
-      pill.className = "type-pill";
-      pill.textContent = "Autofill";
-      nameEl.appendChild(pill);
+      const leftLine = document.createElement("span");
+      leftLine.className = "separator-line";
+
+      const label = document.createElement("span");
+      label.className = "separator-label";
+      label.textContent = "Separator";
+
+      const rightLine = document.createElement("span");
+      rightLine.className = "separator-line";
+
+      preview.appendChild(leftLine);
+      preview.appendChild(label);
+      preview.appendChild(rightLine);
+      li.appendChild(preview);
+    } else {
+      const info = document.createElement("div");
+      info.className = "search-info";
+
+      const nameEl = document.createElement("div");
+      nameEl.className = "search-name";
+      nameEl.textContent = item.name;
+
+      if (item.type === SEARCH_TYPES.AUTOFILL) {
+        const pill = document.createElement("span");
+        pill.className = "type-pill";
+        pill.textContent = "Autofill";
+        nameEl.appendChild(pill);
+      }
+
+      const urlEl = document.createElement("div");
+      urlEl.className = "search-url";
+      urlEl.textContent = item.type === SEARCH_TYPES.AUTOFILL ? item.url + " | " + item.template : item.url;
+      urlEl.title = urlEl.textContent;
+
+      info.appendChild(nameEl);
+      info.appendChild(urlEl);
+      li.appendChild(info);
     }
-
-    const urlEl = document.createElement("div");
-    urlEl.className = "search-url";
-    urlEl.textContent = item.type === SEARCH_TYPES.AUTOFILL ? item.url + " | " + item.template : item.url;
-    urlEl.title = urlEl.textContent;
-
-    info.appendChild(nameEl);
-    info.appendChild(urlEl);
 
     const actions = document.createElement("div");
     actions.className = "search-actions";
@@ -193,15 +219,13 @@ function renderList(searches) {
     deleteBtn.type = "button";
     deleteBtn.className = "btn btn-icon-danger";
     deleteBtn.textContent = "Remove";
-    deleteBtn.title = "Remove " + item.name;
+    deleteBtn.title = item.type === SEARCH_TYPES.SEPARATOR ? "Remove separator" : "Remove " + item.name;
     deleteBtn.addEventListener("click", () => handleDelete(item.id));
 
     actions.appendChild(upBtn);
     actions.appendChild(downBtn);
     actions.appendChild(deleteBtn);
 
-    li.appendChild(handle);
-    li.appendChild(info);
     li.appendChild(actions);
 
     attachDragHandlers(li, index);
@@ -239,6 +263,25 @@ async function handleQuickAdd(event) {
   nameInputEl.focus();
   showMessage("Search added to context menu.", "success");
 }
+
+async function handleAddSeparator() {
+  clearMessage();
+  const newEntry = {
+    id: createSearchId(),
+    type: SEARCH_TYPES.SEPARATOR
+  };
+  const updated = [...currentSearches, newEntry];
+  await saveSearches(updated);
+  renderList(updated);
+  showMessage("Separator added. Drag or use Up/Down to position it.", "success");
+}
+
+addSeparatorBtn.addEventListener("click", () => {
+  handleAddSeparator().catch((err) => {
+    console.error("Failed to add separator:", err);
+    showMessage("Could not add separator.", "error");
+  });
+});
 
 openOptionsBtn.addEventListener("click", () => {
   chrome.runtime.openOptionsPage();
