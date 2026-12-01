@@ -19,6 +19,11 @@ export const DEFAULT_SEARCHES = Object.freeze([
     id: "default-google-drive",
     name: "Google Drive",
     url: "https://drive.google.com/drive/search?q=%s"
+  },
+  {
+    id: "default-wikipedia",
+    name: "Wikipedia",
+    url: "https://fr.wikipedia.org/wiki/Special:Search?search=%s"
   }
 ]);
 

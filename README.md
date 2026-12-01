@@ -9,6 +9,7 @@ A Manifest V3 Chrome extension that adds a customizable right-click context menu
   - `Google` — `https://www.google.com/search?q=%s`
   - `Google Maps` — `https://www.google.fr/maps/place/%s`
   - `Google Drive` — `https://drive.google.com/drive/search?q=%s`
+  - `Wikipedia` — `https://fr.wikipedia.org/wiki/Special:Search?search=%s`
 - **Custom Searches**: Define any search URL using `%s` as the placeholder for the selected text.
 - **Sync Storage**: Configuration is stored in `chrome.storage.sync`.
 - **Popup & Full Options Page**: Quick-add/remove from the toolbar popup, or open Options to edit, reorder, reset defaults, and import/export JSON.
