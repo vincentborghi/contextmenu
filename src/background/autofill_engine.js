@@ -205,14 +205,17 @@ function runAutofillInPage(payload) {
   function fillElement(el, text) {
     if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
       fillInputOrTextarea(el, text);
-    } else if (el.isContentEditable || el.getAttribute("contenteditable") === "true") {
-      fillContentEditable(el, text);
-    } else {
-      const nested = el.querySelector('input, textarea, [contenteditable="true"]');
-      if (nested) {
-        fillElement(nested, text);
-      }
+      return el;
     }
+    if (el.isContentEditable || el.getAttribute("contenteditable") === "true") {
+      fillContentEditable(el, text);
+      return el;
+    }
+    const nested = queryInRoot(el, 'input:not([type="hidden"]), textarea, [contenteditable="true"]');
+    if (nested) {
+      return fillElement(nested, text);
+    }
+    return null;
   }
 
   function triggerEnterSubmit(el) {
@@ -251,10 +254,13 @@ function runAutofillInPage(payload) {
       return;
     }
 
-    fillElement(targetEl, payload.text);
+    const filledEl = fillElement(targetEl, payload.text);
+    if (!filledEl) {
+      return;
+    }
 
     if (payload.submit === "enter") {
-      triggerEnterSubmit(targetEl);
+      triggerEnterSubmit(filledEl);
     } else if (payload.submit === "click" && payload.submitSelector) {
       const button = await waitFor(() => {
         const btn = findFirstMatching(payload.submitSelector);

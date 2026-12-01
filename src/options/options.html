@@ -80,6 +80,27 @@
             <label for="new-submit-selector">Submit Button CSS Selector</label>
             <input id="new-submit-selector" type="text" placeholder='e.g. button[type="submit"], button.send-button' />
           </div>
+          <details class="selector-help">
+            <summary>Help: What to put in "Target Field CSS Selector"</summary>
+            <div class="selector-help-body">
+              <p>
+                You can target the input field directly <strong>or</strong> a parent container that holds it
+                (the extension automatically finds the first editable <code>input</code>, <code>textarea</code>,
+                or <code>contenteditable</code> inside a container, including open Shadow DOM).
+                Targeting the input itself (or scoping like <code>#container input</code>) is recommended when a container holds multiple fields.
+              </p>
+              <ul>
+                <li>By ID: <code>#psmh-topbar-search-input</code></li>
+                <li>By attribute: <code>input[name="q"]</code> or <code>input[placeholder="Search..."]</code></li>
+                <li>By class or role: <code>textarea.prompt-box</code> or <code>[contenteditable="true"][role="textbox"]</code></li>
+                <li>Parent container: <code>#search-bar</code> or <code>#search-bar input</code></li>
+                <li>Fallbacks (comma-separated, first match wins): <code>#my-input, input[name="q"]</code></li>
+              </ul>
+              <p class="selector-help-tip">
+                Quick way in Chrome: right-click the field -&gt; <strong>Inspect</strong> -&gt; right-click the highlighted HTML -&gt; <strong>Copy -&gt; Copy selector</strong>.
+              </p>
+            </div>
+          </details>
         </div>
       </form>
       <p id="form-hint" class="hint">
