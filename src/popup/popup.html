@@ -30,16 +30,18 @@
     <section class="section add-section">
       <h2>Quick Add</h2>
       <form id="quick-add-form" class="form" novalidate>
-        <div class="field">
-          <label for="search-name">Name</label>
-          <input id="search-name" name="name" type="text" placeholder="e.g. Wikipedia" required />
-        </div>
-        <div class="field">
-          <label for="search-url">URL (use <code>%s</code> for selected text)</label>
-          <input id="search-url" name="url" type="url" placeholder="https://en.wikipedia.org/wiki/Special:Search?search=%s" required />
+        <div class="form-row">
+          <div class="field">
+            <label for="search-name">Name</label>
+            <input id="search-name" name="name" type="text" placeholder="e.g. Wikipedia" required />
+          </div>
+          <div class="field">
+            <label for="search-url">URL (use <code>%s</code> for selected text)</label>
+            <input id="search-url" name="url" type="url" placeholder="https://en.wikipedia.org/wiki/Special:Search?search=%s" required />
+          </div>
+          <button type="submit" class="btn btn-primary btn-add">Add</button>
         </div>
         <p id="form-message" class="message hidden" role="alert"></p>
-        <button type="submit" class="btn btn-primary btn-full">Add Search</button>
       </form>
     </section>
   </main>
