@@ -1,9 +1,10 @@
-// Popup UI logic for viewing, quick-adding, and deleting contextual searches.
+// Popup UI logic for viewing, reordering, quick-adding, and deleting contextual searches.
 
 import {
   STORAGE_KEYS,
   createSearchId,
   getSearches,
+  reorderList,
   saveSearches,
   validateSearchInput
 } from "../shared/storage.js";
@@ -18,6 +19,7 @@ const messageEl = document.getElementById("form-message");
 const openOptionsBtn = document.getElementById("open-options-btn");
 
 let currentSearches = [];
+let draggedIndex = null;
 
 function showMessage(text, type) {
   messageEl.textContent = text;
@@ -27,6 +29,94 @@ function showMessage(text, type) {
 function clearMessage() {
   messageEl.textContent = "";
   messageEl.className = "message hidden";
+}
+
+function createDragHandle() {
+  const handle = document.createElement("span");
+  handle.className = "drag-handle";
+  handle.title = "Drag to reorder";
+  handle.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 3; i += 1) {
+    handle.appendChild(document.createElement("span"));
+  }
+  return handle;
+}
+
+function clearDragIndicators() {
+  searchListEl.querySelectorAll(".drag-over-top, .drag-over-bottom, .dragging").forEach((el) => {
+    el.classList.remove("drag-over-top", "drag-over-bottom", "dragging");
+  });
+}
+
+async function applyReorder(fromIndex, toIndex) {
+  const updated = reorderList(currentSearches, fromIndex, toIndex);
+  if (!updated) {
+    return;
+  }
+  clearMessage();
+  await saveSearches(updated);
+  renderList(updated);
+}
+
+function attachDragHandlers(li, index) {
+  li.draggable = true;
+
+  li.addEventListener("dragstart", (event) => {
+    draggedIndex = index;
+    li.classList.add("dragging");
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", String(index));
+    }
+  });
+
+  li.addEventListener("dragover", (event) => {
+    if (draggedIndex === null || draggedIndex === index) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = "move";
+    }
+
+    const rect = li.getBoundingClientRect();
+    const isTopHalf = event.clientY < rect.top + rect.height / 2;
+    li.classList.toggle("drag-over-top", isTopHalf);
+    li.classList.toggle("drag-over-bottom", !isTopHalf);
+  });
+
+  li.addEventListener("dragleave", () => {
+    li.classList.remove("drag-over-top", "drag-over-bottom");
+  });
+
+  li.addEventListener("drop", (event) => {
+    event.preventDefault();
+    if (draggedIndex === null || draggedIndex === index) {
+      clearDragIndicators();
+      return;
+    }
+
+    const rect = li.getBoundingClientRect();
+    const isTopHalf = event.clientY < rect.top + rect.height / 2;
+    let targetIndex = isTopHalf ? index : index + 1;
+    if (draggedIndex < targetIndex) {
+      targetIndex -= 1;
+    }
+
+    const fromIndex = draggedIndex;
+    draggedIndex = null;
+    clearDragIndicators();
+
+    applyReorder(fromIndex, targetIndex).catch((err) => {
+      console.error("Failed to reorder searches:", err);
+      showMessage("Could not reorder searches.", "error");
+    });
+  });
+
+  li.addEventListener("dragend", () => {
+    draggedIndex = null;
+    clearDragIndicators();
+  });
 }
 
 function renderList(searches) {
@@ -41,9 +131,11 @@ function renderList(searches) {
 
   emptyStateEl.classList.add("hidden");
 
-  for (const item of searches) {
+  searches.forEach((item, index) => {
     const li = document.createElement("li");
     li.className = "search-item";
+
+    const handle = createDragHandle();
 
     const info = document.createElement("div");
     info.className = "search-info";
@@ -60,6 +152,35 @@ function renderList(searches) {
     info.appendChild(nameEl);
     info.appendChild(urlEl);
 
+    const actions = document.createElement("div");
+    actions.className = "search-actions";
+
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.className = "btn btn-move";
+    upBtn.textContent = "Up";
+    upBtn.title = "Move up";
+    upBtn.disabled = index === 0;
+    upBtn.addEventListener("click", () => {
+      applyReorder(index, index - 1).catch((err) => {
+        console.error("Failed to move search up:", err);
+        showMessage("Could not reorder searches.", "error");
+      });
+    });
+
+    const downBtn = document.createElement("button");
+    downBtn.type = "button";
+    downBtn.className = "btn btn-move";
+    downBtn.textContent = "Down";
+    downBtn.title = "Move down";
+    downBtn.disabled = index === searches.length - 1;
+    downBtn.addEventListener("click", () => {
+      applyReorder(index, index + 1).catch((err) => {
+        console.error("Failed to move search down:", err);
+        showMessage("Could not reorder searches.", "error");
+      });
+    });
+
     const deleteBtn = document.createElement("button");
     deleteBtn.type = "button";
     deleteBtn.className = "btn btn-icon-danger";
@@ -67,10 +188,17 @@ function renderList(searches) {
     deleteBtn.title = "Remove " + item.name;
     deleteBtn.addEventListener("click", () => handleDelete(item.id));
 
+    actions.appendChild(upBtn);
+    actions.appendChild(downBtn);
+    actions.appendChild(deleteBtn);
+
+    li.appendChild(handle);
     li.appendChild(info);
-    li.appendChild(deleteBtn);
+    li.appendChild(actions);
+
+    attachDragHandlers(li, index);
     searchListEl.appendChild(li);
-  }
+  });
 }
 
 async function handleDelete(id) {

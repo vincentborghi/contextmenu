@@ -4,6 +4,7 @@ import {
   STORAGE_KEYS,
   createSearchId,
   getSearches,
+  reorderList,
   resetDefaultSearches,
   sanitizeSearchList,
   saveSearches,
@@ -25,6 +26,85 @@ const resetBtn = document.getElementById("reset-btn");
 let searches = [];
 let editingId = null;
 let bannerTimer = null;
+let draggedIndex = null;
+
+function createDragHandle() {
+  const handle = document.createElement("span");
+  handle.className = "drag-handle";
+  handle.title = "Drag to reorder";
+  handle.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 3; i += 1) {
+    handle.appendChild(document.createElement("span"));
+  }
+  return handle;
+}
+
+function clearDragIndicators() {
+  searchListEl.querySelectorAll(".drag-over-top, .drag-over-bottom, .dragging").forEach((el) => {
+    el.classList.remove("drag-over-top", "drag-over-bottom", "dragging");
+  });
+}
+
+function attachDragHandlers(li, index) {
+  li.draggable = true;
+
+  li.addEventListener("dragstart", (event) => {
+    draggedIndex = index;
+    li.classList.add("dragging");
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", String(index));
+    }
+  });
+
+  li.addEventListener("dragover", (event) => {
+    if (draggedIndex === null || draggedIndex === index) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = "move";
+    }
+
+    const rect = li.getBoundingClientRect();
+    const isTopHalf = event.clientY < rect.top + rect.height / 2;
+    li.classList.toggle("drag-over-top", isTopHalf);
+    li.classList.toggle("drag-over-bottom", !isTopHalf);
+  });
+
+  li.addEventListener("dragleave", () => {
+    li.classList.remove("drag-over-top", "drag-over-bottom");
+  });
+
+  li.addEventListener("drop", (event) => {
+    event.preventDefault();
+    if (draggedIndex === null || draggedIndex === index) {
+      clearDragIndicators();
+      return;
+    }
+
+    const rect = li.getBoundingClientRect();
+    const isTopHalf = event.clientY < rect.top + rect.height / 2;
+    let targetIndex = isTopHalf ? index : index + 1;
+    if (draggedIndex < targetIndex) {
+      targetIndex -= 1;
+    }
+
+    const fromIndex = draggedIndex;
+    draggedIndex = null;
+    clearDragIndicators();
+
+    reorderSearch(fromIndex, targetIndex).catch((err) => {
+      console.error("Failed to reorder searches:", err);
+      showBanner("Could not reorder searches.", "error");
+    });
+  });
+
+  li.addEventListener("dragend", () => {
+    draggedIndex = null;
+    clearDragIndicators();
+  });
+}
 
 function showBanner(message, type) {
   if (bannerTimer) {
@@ -66,6 +146,8 @@ function renderSearches() {
 }
 
 function renderReadRow(li, item, index) {
+  const handle = createDragHandle();
+
   const main = document.createElement("div");
   main.className = "search-row-main";
 
@@ -119,8 +201,11 @@ function renderReadRow(li, item, index) {
   actions.appendChild(editBtn);
   actions.appendChild(deleteBtn);
 
+  li.appendChild(handle);
   li.appendChild(main);
   li.appendChild(actions);
+
+  attachDragHandlers(li, index);
 }
 
 function renderEditRow(li, item) {
@@ -204,19 +289,19 @@ function renderEditRow(li, item) {
   queueMicrotask(() => nameInput.focus());
 }
 
-async function moveSearch(index, delta) {
-  const targetIndex = index + delta;
-  if (targetIndex < 0 || targetIndex >= searches.length) {
+async function reorderSearch(fromIndex, toIndex) {
+  const next = reorderList(searches, fromIndex, toIndex);
+  if (!next) {
     return;
   }
 
-  const next = [...searches];
-  const [moved] = next.splice(index, 1);
-  next.splice(targetIndex, 0, moved);
   searches = next;
-
   await saveSearches(searches);
   renderSearches();
+}
+
+async function moveSearch(index, delta) {
+  await reorderSearch(index, index + delta);
 }
 
 async function deleteSearch(id) {

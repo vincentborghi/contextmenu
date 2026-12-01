@@ -116,6 +116,28 @@ export function sanitizeSearchList(rawList) {
 }
 
 /**
+ * Moves an item from fromIndex to toIndex and returns a new array.
+ * Returns null if indices are out of bounds or identical.
+ */
+export function reorderList(list, fromIndex, toIndex) {
+  if (
+    !Array.isArray(list) ||
+    fromIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex < 0 ||
+    toIndex >= list.length ||
+    fromIndex === toIndex
+  ) {
+    return null;
+  }
+
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+/**
  * Loads saved search entries from chrome.storage.sync.
  * Falls back to defaults if nothing has been stored yet.
  */
