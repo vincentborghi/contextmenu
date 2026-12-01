@@ -399,6 +399,13 @@ function renderEditRow(li, item) {
   autofillGrid.appendChild(createFieldWrapper("Auto-Submit", submitSelect));
   autofillGrid.appendChild(submitSelectorWrapper);
 
+  const helpTemplate = document.querySelector("#autofill-fields .selector-help");
+  if (helpTemplate) {
+    const editHelp = helpTemplate.cloneNode(true);
+    editHelp.open = false;
+    autofillGrid.appendChild(editHelp);
+  }
+
   const syncEditVisibility = () => {
     const isAutofill = typeSelect.value === SEARCH_TYPES.AUTOFILL;
     autofillGrid.classList.toggle("hidden", !isAutofill);
