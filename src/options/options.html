@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Custom Context Menu - Options</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="page-header">
+      <div>
+        <h1>Custom Context Menu</h1>
+        <p class="subtitle">
+          Configure contextual searches shown under <strong>Search...</strong> when right-clicking selected text.
+        </p>
+      </div>
+      <div class="header-actions">
+        <button id="export-btn" type="button" class="btn btn-secondary">Export JSON</button>
+        <button id="import-btn" type="button" class="btn btn-secondary">Import JSON</button>
+        <input id="import-file" type="file" accept="application/json,.json" class="hidden" />
+        <button id="reset-btn" type="button" class="btn btn-danger-outline">Reset Defaults</button>
+      </div>
+    </header>
+
+    <div id="status-banner" class="banner hidden" role="status"></div>
+
+    <section class="card">
+      <h2>Add Search</h2>
+      <form id="add-search-form" class="add-form" novalidate>
+        <div class="field">
+          <label for="new-name">Name</label>
+          <input id="new-name" type="text" placeholder="e.g. Google Search" required />
+        </div>
+        <div class="field field-url">
+          <label for="new-url">Search URL (must include <code>%s</code>)</label>
+          <input id="new-url" type="url" placeholder="https://www.google.com/search?q=%s" required />
+        </div>
+        <div class="field field-submit">
+          <button type="submit" class="btn btn-primary">Add</button>
+        </div>
+      </form>
+      <p class="hint">
+        Example: <code>https://www.google.com/search?q=%s</code> - <code>%s</code> is replaced with the selected text.
+      </p>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Configured Searches</h2>
+        <span id="total-count" class="badge">0</span>
+      </div>
+      <ul id="search-list" class="search-list"></ul>
+      <p id="empty-state" class="empty-state hidden">
+        No searches configured. Add one above or click <strong>Reset Defaults</strong>.
+      </p>
+    </section>
+  </div>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

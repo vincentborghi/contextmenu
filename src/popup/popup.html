@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Custom Context Menu</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1>Context Search</h1>
+      <p class="subtitle">Select text on any page and right-click</p>
+    </div>
+    <button id="open-options-btn" type="button" class="btn btn-secondary btn-sm" title="Open full settings">
+      Options
+    </button>
+  </header>
+
+  <main class="main">
+    <section class="section">
+      <div class="section-header">
+        <h2>Configured Searches</h2>
+        <span id="search-count" class="badge">0</span>
+      </div>
+      <ul id="search-list" class="search-list"></ul>
+      <p id="empty-state" class="empty-state hidden">No searches configured yet.</p>
+    </section>
+
+    <section class="section add-section">
+      <h2>Quick Add</h2>
+      <form id="quick-add-form" class="form" novalidate>
+        <div class="field">
+          <label for="search-name">Name</label>
+          <input id="search-name" name="name" type="text" placeholder="e.g. Wikipedia" required />
+        </div>
+        <div class="field">
+          <label for="search-url">URL (use <code>%s</code> for selected text)</label>
+          <input id="search-url" name="url" type="url" placeholder="https://en.wikipedia.org/wiki/Special:Search?search=%s" required />
+        </div>
+        <p id="form-message" class="message hidden" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-full">Add Search</button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
