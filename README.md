@@ -10,9 +10,11 @@ A Manifest V3 Chrome extension that adds a customizable right-click context menu
   - `Google Maps` — `https://www.google.fr/maps/place/%s`
   - `Google Drive` — `https://drive.google.com/drive/search?q=%s`
   - `Wikipedia` — `https://fr.wikipedia.org/wiki/Special:Search?search=%s`
-  - `Gemini` — `https://gemini.google.com/app?q=%s`
-  - `Gemini - Explain` — `https://gemini.google.com/app?q=Explain%20simply%3A%20%s`
-  - `Gemini - Translate to FR` — `https://gemini.google.com/app?q=Translate%20to%20French%3A%20%s`
+  - `Gemini` — `https://gemini.google.com/app?q=%s&autosubmit=0`
+  - `Gemini - Explain` — `https://gemini.google.com/app?q=Explain%20simply%3A%20%s&autosubmit=0`
+  - `Gemini - Translate to FR` — `https://gemini.google.com/app?q=Translate%20to%20French%3A%20%s&autosubmit=0`
+  - `ChatGPT` — `https://chatgpt.com/?q=%s`
+  - `Claude` — `https://claude.ai/new?q=%s`
 - **Gemini URL Prompt Support**: Includes a lightweight content script on `https://gemini.google.com/*` that reads `?q=` (or `?prompt=`), fills the prompt editor, and submits automatically (append `&autosubmit=0` to prefill without submitting).
 - **Custom Searches**: Define any search URL using `%s` as the placeholder for the selected text.
 - **Sync Storage**: Configuration is stored in `chrome.storage.sync`.

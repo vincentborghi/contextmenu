@@ -28,17 +28,27 @@ export const DEFAULT_SEARCHES = Object.freeze([
   {
     id: "default-gemini",
     name: "Gemini",
-    url: "https://gemini.google.com/app?q=%s"
+    url: "https://gemini.google.com/app?q=%s&autosubmit=0"
   },
   {
     id: "default-gemini-explain",
     name: "Gemini - Explain",
-    url: "https://gemini.google.com/app?q=Explain%20simply%3A%20%s"
+    url: "https://gemini.google.com/app?q=Explain%20simply%3A%20%s&autosubmit=0"
   },
   {
     id: "default-gemini-translate-fr",
     name: "Gemini - Translate to FR",
-    url: "https://gemini.google.com/app?q=Translate%20to%20French%3A%20%s"
+    url: "https://gemini.google.com/app?q=Translate%20to%20French%3A%20%s&autosubmit=0"
+  },
+  {
+    id: "default-chatgpt",
+    name: "ChatGPT",
+    url: "https://chatgpt.com/?q=%s"
+  },
+  {
+    id: "default-claude",
+    name: "Claude",
+    url: "https://claude.ai/new?q=%s"
   }
 ]);
 
