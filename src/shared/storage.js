@@ -24,6 +24,21 @@ export const DEFAULT_SEARCHES = Object.freeze([
     id: "default-wikipedia",
     name: "Wikipedia",
     url: "https://fr.wikipedia.org/wiki/Special:Search?search=%s"
+  },
+  {
+    id: "default-gemini",
+    name: "Gemini",
+    url: "https://gemini.google.com/app?q=%s"
+  },
+  {
+    id: "default-gemini-explain",
+    name: "Gemini - Explain",
+    url: "https://gemini.google.com/app?q=Explain%20simply%3A%20%s"
+  },
+  {
+    id: "default-gemini-translate-fr",
+    name: "Gemini - Translate to FR",
+    url: "https://gemini.google.com/app?q=Translate%20to%20French%3A%20%s"
   }
 ]);
 

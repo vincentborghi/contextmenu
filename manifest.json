@@ -11,6 +11,17 @@
     "service_worker": "src/background/service_worker.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "src/content/gemini_prompt.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_title": "Custom Context Menu",
     "default_popup": "src/popup/popup.html",

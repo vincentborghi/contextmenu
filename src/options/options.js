@@ -387,7 +387,7 @@ async function handleImportFile(file) {
 }
 
 async function handleReset() {
-  const confirmed = window.confirm("Reset all searches to the default list (Google, Google Maps, Google Drive, Wikipedia)?");
+  const confirmed = window.confirm("Reset all searches to the built-in default list?");
   if (!confirmed) {
     return;
   }
