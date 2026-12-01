@@ -1,7 +1,10 @@
-// Full Options page logic: add, edit, reorder, delete, reset, and JSON import/export.
+// Full Options page logic: add, edit, reorder, delete, reset, and JSON import/export
+// for both URL searches and generic form-autofill actions.
 
 import {
+  SEARCH_TYPES,
   STORAGE_KEYS,
+  SUBMIT_MODES,
   createSearchId,
   getSearches,
   reorderList,
@@ -12,8 +15,18 @@ import {
 } from "../shared/storage.js";
 
 const addFormEl = document.getElementById("add-search-form");
+const newTypeEl = document.getElementById("new-type");
 const newNameEl = document.getElementById("new-name");
 const newUrlEl = document.getElementById("new-url");
+const newUrlLabelEl = document.getElementById("new-url-label");
+const autofillFieldsEl = document.getElementById("autofill-fields");
+const newSelectorEl = document.getElementById("new-selector");
+const newTemplateEl = document.getElementById("new-template");
+const newSubmitEl = document.getElementById("new-submit");
+const newSubmitSelectorFieldEl = document.getElementById("new-submit-selector-field");
+const newSubmitSelectorEl = document.getElementById("new-submit-selector");
+const formHintEl = document.getElementById("form-hint");
+
 const searchListEl = document.getElementById("search-list");
 const totalCountEl = document.getElementById("total-count");
 const emptyStateEl = document.getElementById("empty-state");
@@ -27,6 +40,40 @@ let searches = [];
 let editingId = null;
 let bannerTimer = null;
 let draggedIndex = null;
+
+function showBanner(message, type) {
+  if (bannerTimer) {
+    clearTimeout(bannerTimer);
+  }
+  statusBannerEl.textContent = message;
+  statusBannerEl.className = "banner " + type;
+
+  if (type === "success") {
+    bannerTimer = setTimeout(() => {
+      statusBannerEl.className = "banner hidden";
+    }, 3500);
+  }
+}
+
+function updateAddFormVisibility() {
+  const isAutofill = newTypeEl.value === SEARCH_TYPES.AUTOFILL;
+  autofillFieldsEl.classList.toggle("hidden", !isAutofill);
+
+  if (isAutofill) {
+    newUrlLabelEl.textContent = "Target Page URL";
+    newUrlEl.placeholder = "https://gemini.google.com/app";
+    formHintEl.textContent =
+      "Tip: right-click any input on a website -> Inspect -> Copy -> Copy selector. Placeholders: %s (selection), %url, %title.";
+  } else {
+    newUrlLabelEl.textContent = "Search URL (must include %s)";
+    newUrlEl.placeholder = "https://www.google.com/search?q=%s";
+    formHintEl.textContent =
+      "Example: https://www.google.com/search?q=%s - %s is replaced with the selected text.";
+  }
+
+  const isClickSubmit = isAutofill && newSubmitEl.value === SUBMIT_MODES.CLICK;
+  newSubmitSelectorFieldEl.classList.toggle("hidden", !isClickSubmit);
+}
 
 function createDragHandle() {
   const handle = document.createElement("span");
@@ -96,7 +143,7 @@ function attachDragHandlers(li, index) {
 
     reorderSearch(fromIndex, targetIndex).catch((err) => {
       console.error("Failed to reorder searches:", err);
-      showBanner("Could not reorder searches.", "error");
+      showBanner("Could not reorder actions.", "error");
     });
   });
 
@@ -104,20 +151,6 @@ function attachDragHandlers(li, index) {
     draggedIndex = null;
     clearDragIndicators();
   });
-}
-
-function showBanner(message, type) {
-  if (bannerTimer) {
-    clearTimeout(bannerTimer);
-  }
-  statusBannerEl.textContent = message;
-  statusBannerEl.className = "banner " + type;
-
-  if (type === "success") {
-    bannerTimer = setTimeout(() => {
-      statusBannerEl.className = "banner hidden";
-    }, 3500);
-  }
 }
 
 function renderSearches() {
@@ -136,6 +169,7 @@ function renderSearches() {
     li.className = "search-row";
 
     if (editingId === item.id) {
+      li.classList.add("editing");
       renderEditRow(li, item);
     } else {
       renderReadRow(li, item, index);
@@ -155,12 +189,27 @@ function renderReadRow(li, item, index) {
   nameEl.className = "search-row-name";
   nameEl.textContent = item.name;
 
+  if (item.type === SEARCH_TYPES.AUTOFILL) {
+    const pill = document.createElement("span");
+    pill.className = "type-pill type-pill-autofill";
+    pill.textContent = "Autofill";
+    nameEl.appendChild(pill);
+  }
+
   const urlEl = document.createElement("div");
   urlEl.className = "search-row-url";
   urlEl.textContent = item.url;
 
   main.appendChild(nameEl);
   main.appendChild(urlEl);
+
+  if (item.type === SEARCH_TYPES.AUTOFILL) {
+    const metaEl = document.createElement("div");
+    metaEl.className = "search-row-meta";
+    metaEl.textContent =
+      "Template: " + item.template + " | Submit: " + item.submit + " | Selector: " + item.selector;
+    main.appendChild(metaEl);
+  }
 
   const actions = document.createElement("div");
   actions.className = "search-row-actions";
@@ -208,25 +257,96 @@ function renderReadRow(li, item, index) {
   attachDragHandlers(li, index);
 }
 
+function createFieldWrapper(labelText, controlEl) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "field";
+  const label = document.createElement("label");
+  label.textContent = labelText;
+  wrapper.appendChild(label);
+  wrapper.appendChild(controlEl);
+  return wrapper;
+}
+
 function renderEditRow(li, item) {
-  const grid = document.createElement("div");
-  grid.className = "edit-grid";
+  const container = document.createElement("div");
+  container.className = "edit-container";
+
+  const topGrid = document.createElement("div");
+  topGrid.className = "edit-grid";
+
+  const typeSelect = document.createElement("select");
+  const optUrl = document.createElement("option");
+  optUrl.value = SEARCH_TYPES.URL;
+  optUrl.textContent = "URL Search";
+  const optAutofill = document.createElement("option");
+  optAutofill.value = SEARCH_TYPES.AUTOFILL;
+  optAutofill.textContent = "Form Autofill";
+  typeSelect.appendChild(optUrl);
+  typeSelect.appendChild(optAutofill);
+  typeSelect.value = item.type === SEARCH_TYPES.AUTOFILL ? SEARCH_TYPES.AUTOFILL : SEARCH_TYPES.URL;
 
   const nameInput = document.createElement("input");
   nameInput.type = "text";
   nameInput.value = item.name;
-  nameInput.setAttribute("aria-label", "Search name");
 
   const urlInput = document.createElement("input");
   urlInput.type = "url";
   urlInput.value = item.url;
-  urlInput.setAttribute("aria-label", "Search URL");
 
-  grid.appendChild(nameInput);
-  grid.appendChild(urlInput);
+  topGrid.appendChild(createFieldWrapper("Mode", typeSelect));
+  topGrid.appendChild(createFieldWrapper("Name", nameInput));
+  topGrid.appendChild(createFieldWrapper("URL", urlInput));
+
+  const autofillGrid = document.createElement("div");
+  autofillGrid.className = "edit-autofill-grid";
+
+  const selectorInput = document.createElement("input");
+  selectorInput.type = "text";
+  selectorInput.value = item.selector ?? "";
+  selectorInput.placeholder = 'textarea, [contenteditable="true"]';
+
+  const templateInput = document.createElement("input");
+  templateInput.type = "text";
+  templateInput.value = item.template ?? "%s";
+  templateInput.placeholder = "%s";
+
+  const submitSelect = document.createElement("select");
+  [
+    [SUBMIT_MODES.NONE, "None (prefill only)"],
+    [SUBMIT_MODES.ENTER, "Press Enter"],
+    [SUBMIT_MODES.CLICK, "Click Button"]
+  ].forEach(([val, label]) => {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    submitSelect.appendChild(opt);
+  });
+  submitSelect.value = item.submit ?? SUBMIT_MODES.NONE;
+
+  const submitSelectorInput = document.createElement("input");
+  submitSelectorInput.type = "text";
+  submitSelectorInput.value = item.submitSelector ?? "";
+  submitSelectorInput.placeholder = 'button[type="submit"]';
+
+  const submitSelectorWrapper = createFieldWrapper("Submit Button CSS Selector", submitSelectorInput);
+
+  autofillGrid.appendChild(createFieldWrapper("Target Field CSS Selector", selectorInput));
+  autofillGrid.appendChild(createFieldWrapper("Text Template (%s, %url, %title)", templateInput));
+  autofillGrid.appendChild(createFieldWrapper("Auto-Submit", submitSelect));
+  autofillGrid.appendChild(submitSelectorWrapper);
+
+  const syncEditVisibility = () => {
+    const isAutofill = typeSelect.value === SEARCH_TYPES.AUTOFILL;
+    autofillGrid.classList.toggle("hidden", !isAutofill);
+    submitSelectorWrapper.classList.toggle("hidden", !isAutofill || submitSelect.value !== SUBMIT_MODES.CLICK);
+  };
+
+  typeSelect.addEventListener("change", syncEditVisibility);
+  submitSelect.addEventListener("change", syncEditVisibility);
+  syncEditVisibility();
 
   const actions = document.createElement("div");
-  actions.className = "search-row-actions";
+  actions.className = "edit-actions";
 
   const saveBtn = document.createElement("button");
   saveBtn.type = "button";
@@ -239,21 +359,28 @@ function renderEditRow(li, item) {
   cancelBtn.textContent = "Cancel";
 
   const commitEdit = async () => {
-    const validation = validateSearchInput(nameInput.value, urlInput.value);
+    const validation = validateSearchInput({
+      type: typeSelect.value,
+      name: nameInput.value,
+      url: urlInput.value,
+      selector: selectorInput.value,
+      template: templateInput.value,
+      submit: submitSelect.value,
+      submitSelector: submitSelectorInput.value
+    });
+
     if (!validation.valid) {
       showBanner(validation.error, "error");
       return;
     }
 
     searches = searches.map((entry) =>
-      entry.id === item.id
-        ? { ...entry, name: validation.cleaned.name, url: validation.cleaned.url }
-        : entry
+      entry.id === item.id ? { id: entry.id, ...validation.cleaned } : entry
     );
     editingId = null;
     await saveSearches(searches);
     renderSearches();
-    showBanner("Search updated.", "success");
+    showBanner("Action updated.", "success");
   };
 
   saveBtn.addEventListener("click", () => {
@@ -277,14 +404,17 @@ function renderEditRow(li, item) {
     }
   };
 
-  nameInput.addEventListener("keydown", onKeyDown);
-  urlInput.addEventListener("keydown", onKeyDown);
+  [nameInput, urlInput, selectorInput, templateInput, submitSelectorInput].forEach((input) => {
+    input.addEventListener("keydown", onKeyDown);
+  });
 
-  actions.appendChild(saveBtn);
   actions.appendChild(cancelBtn);
+  actions.appendChild(saveBtn);
 
-  li.appendChild(grid);
-  li.appendChild(actions);
+  container.appendChild(topGrid);
+  container.appendChild(autofillGrid);
+  container.appendChild(actions);
+  li.appendChild(container);
 
   queueMicrotask(() => nameInput.focus());
 }
@@ -311,13 +441,22 @@ async function deleteSearch(id) {
   }
   await saveSearches(searches);
   renderSearches();
-  showBanner("Search removed.", "success");
+  showBanner("Action removed.", "success");
 }
 
 async function handleAddSubmit(event) {
   event.preventDefault();
 
-  const validation = validateSearchInput(newNameEl.value, newUrlEl.value);
+  const validation = validateSearchInput({
+    type: newTypeEl.value,
+    name: newNameEl.value,
+    url: newUrlEl.value,
+    selector: newSelectorEl.value,
+    template: newTemplateEl.value,
+    submit: newSubmitEl.value,
+    submitSelector: newSubmitSelectorEl.value
+  });
+
   if (!validation.valid) {
     showBanner(validation.error, "error");
     return;
@@ -325,8 +464,7 @@ async function handleAddSubmit(event) {
 
   const newEntry = {
     id: createSearchId(),
-    name: validation.cleaned.name,
-    url: validation.cleaned.url
+    ...validation.cleaned
   };
 
   searches = [...searches, newEntry];
@@ -334,13 +472,15 @@ async function handleAddSubmit(event) {
   renderSearches();
 
   addFormEl.reset();
+  newTemplateEl.value = "%s";
+  updateAddFormVisibility();
   newNameEl.focus();
-  showBanner("Search added.", "success");
+  showBanner("Action added.", "success");
 }
 
 function handleExport() {
   const payload = {
-    version: 1,
+    version: 2,
     searchEngines: searches
   };
 
@@ -375,7 +515,7 @@ async function handleImportFile(file) {
   const sanitized = sanitizeSearchList(rawList);
 
   if (!sanitized || sanitized.length === 0) {
-    showBanner("No valid search entries found in the imported file.", "error");
+    showBanner("No valid entries found in the imported file.", "error");
     return;
   }
 
@@ -383,11 +523,11 @@ async function handleImportFile(file) {
   editingId = null;
   await saveSearches(searches);
   renderSearches();
-  showBanner("Imported " + sanitized.length + " search entries.", "success");
+  showBanner("Imported " + sanitized.length + " entries.", "success");
 }
 
 async function handleReset() {
-  const confirmed = window.confirm("Reset all searches to the built-in default list?");
+  const confirmed = window.confirm("Reset all actions to the built-in default list?");
   if (!confirmed) {
     return;
   }
@@ -395,13 +535,17 @@ async function handleReset() {
   editingId = null;
   searches = await resetDefaultSearches();
   renderSearches();
-  showBanner("Restored default searches.", "success");
+  showBanner("Restored default actions.", "success");
 }
+
+newTypeEl.addEventListener("change", updateAddFormVisibility);
+newSubmitEl.addEventListener("change", updateAddFormVisibility);
+updateAddFormVisibility();
 
 addFormEl.addEventListener("submit", (event) => {
   handleAddSubmit(event).catch((err) => {
-    console.error("Failed to add search:", err);
-    showBanner("Could not add search.", "error");
+    console.error("Failed to add action:", err);
+    showBanner("Could not add action.", "error");
   });
 });
 
@@ -445,5 +589,5 @@ getSearches()
   })
   .catch((err) => {
     console.error("Failed to load searches:", err);
-    showBanner("Could not load searches.", "error");
+    showBanner("Could not load actions.", "error");
   });

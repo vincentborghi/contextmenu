@@ -12,7 +12,7 @@
       <div>
         <h1>Custom Context Menu</h1>
         <p class="subtitle">
-          Configure contextual searches shown under <strong>Search...</strong> when right-clicking selected text.
+          Configure contextual searches and generic form autofill actions shown under <strong>Search...</strong> when right-clicking selected text.
         </p>
       </div>
       <div class="header-actions">
@@ -26,33 +26,65 @@
     <div id="status-banner" class="banner hidden" role="status"></div>
 
     <section class="card">
-      <h2>Add Search</h2>
+      <h2>Add Action</h2>
       <form id="add-search-form" class="add-form" novalidate>
-        <div class="field">
-          <label for="new-name">Name</label>
-          <input id="new-name" type="text" placeholder="e.g. Google Search" required />
+        <div class="add-form-primary">
+          <div class="field">
+            <label for="new-type">Mode</label>
+            <select id="new-type">
+              <option value="url">URL Search</option>
+              <option value="autofill">Form Autofill</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="new-name">Name</label>
+            <input id="new-name" type="text" placeholder="e.g. Google Search" required />
+          </div>
+          <div class="field field-url">
+            <label id="new-url-label" for="new-url">Search URL (must include <code>%s</code>)</label>
+            <input id="new-url" type="url" placeholder="https://www.google.com/search?q=%s" required />
+          </div>
+          <div class="field field-submit">
+            <button type="submit" class="btn btn-primary">Add</button>
+          </div>
         </div>
-        <div class="field field-url">
-          <label for="new-url">Search URL (must include <code>%s</code>)</label>
-          <input id="new-url" type="url" placeholder="https://www.google.com/search?q=%s" required />
-        </div>
-        <div class="field field-submit">
-          <button type="submit" class="btn btn-primary">Add</button>
+
+        <div id="autofill-fields" class="autofill-fields hidden">
+          <div class="field">
+            <label for="new-selector">Target Field CSS Selector</label>
+            <input id="new-selector" type="text" placeholder='e.g. textarea, [contenteditable="true"]' />
+          </div>
+          <div class="field">
+            <label for="new-template">Text Template (<code>%s</code>, <code>%url</code>, <code>%title</code>)</label>
+            <input id="new-template" type="text" value="%s" placeholder="e.g. Explain simply: %s" />
+          </div>
+          <div class="field">
+            <label for="new-submit">Auto-Submit</label>
+            <select id="new-submit">
+              <option value="none">None (prefill only)</option>
+              <option value="enter">Press Enter</option>
+              <option value="click">Click Button</option>
+            </select>
+          </div>
+          <div id="new-submit-selector-field" class="field hidden">
+            <label for="new-submit-selector">Submit Button CSS Selector</label>
+            <input id="new-submit-selector" type="text" placeholder='e.g. button[type="submit"], button.send-button' />
+          </div>
         </div>
       </form>
-      <p class="hint">
+      <p id="form-hint" class="hint">
         Example: <code>https://www.google.com/search?q=%s</code> - <code>%s</code> is replaced with the selected text.
       </p>
     </section>
 
     <section class="card">
       <div class="card-header">
-        <h2>Configured Searches</h2>
+        <h2>Configured Actions</h2>
         <span id="total-count" class="badge">0</span>
       </div>
       <ul id="search-list" class="search-list"></ul>
       <p id="empty-state" class="empty-state hidden">
-        No searches configured. Add one above or click <strong>Reset Defaults</strong>.
+        No actions configured. Add one above or click <strong>Reset Defaults</strong>.
       </p>
     </section>
   </div>

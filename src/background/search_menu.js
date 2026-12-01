@@ -1,6 +1,12 @@
-// Contextual search menu registration and click handling.
+// Contextual search and autofill menu registration and click handling.
 
-import { buildSearchUrl, getSearches } from "../shared/storage.js";
+import {
+  SEARCH_TYPES,
+  buildSearchUrl,
+  getSearches,
+  renderTextTemplate
+} from "../shared/storage.js";
+import { executeAutofillAction } from "./autofill_engine.js";
 
 export const SEARCH_ROOT_MENU_ID = "search-root";
 export const SEARCH_ITEM_PREFIX = "search:";
@@ -17,7 +23,7 @@ function createMenuItem(properties) {
 }
 
 /**
- * Registers the "Search..." submenu and all configured search entries.
+ * Registers the "Search..." submenu and all configured search/autofill entries.
  */
 export async function registerSearchMenus() {
   const searches = await getSearches();
@@ -43,7 +49,7 @@ export async function registerSearchMenus() {
 }
 
 /**
- * Handles clicks on contextual search items.
+ * Handles clicks on contextual search and autofill items.
  * Returns true if the click belonged to the search module, false otherwise.
  */
 export async function handleSearchMenuClick(info, tab) {
@@ -63,6 +69,16 @@ export async function handleSearchMenuClick(info, tab) {
 
   if (!target) {
     console.warn("Search definition not found for menu item:", searchId);
+    return true;
+  }
+
+  if (target.type === SEARCH_TYPES.AUTOFILL) {
+    const renderedText = renderTextTemplate(target.template, {
+      selection: selectionText,
+      pageUrl: info.pageUrl ?? tab?.url ?? "",
+      pageTitle: tab?.title ?? ""
+    });
+    await executeAutofillAction(target, renderedText, tab);
     return true;
   }
 

@@ -1,6 +1,7 @@
 // Popup UI logic for viewing, reordering, quick-adding, and deleting contextual searches.
 
 import {
+  SEARCH_TYPES,
   STORAGE_KEYS,
   createSearchId,
   getSearches,
@@ -144,10 +145,17 @@ function renderList(searches) {
     nameEl.className = "search-name";
     nameEl.textContent = item.name;
 
+    if (item.type === SEARCH_TYPES.AUTOFILL) {
+      const pill = document.createElement("span");
+      pill.className = "type-pill";
+      pill.textContent = "Autofill";
+      nameEl.appendChild(pill);
+    }
+
     const urlEl = document.createElement("div");
     urlEl.className = "search-url";
-    urlEl.textContent = item.url;
-    urlEl.title = item.url;
+    urlEl.textContent = item.type === SEARCH_TYPES.AUTOFILL ? item.url + " | " + item.template : item.url;
+    urlEl.title = urlEl.textContent;
 
     info.appendChild(nameEl);
     info.appendChild(urlEl);
@@ -220,8 +228,7 @@ async function handleQuickAdd(event) {
 
   const newEntry = {
     id: createSearchId(),
-    name: validation.cleaned.name,
-    url: validation.cleaned.url
+    ...validation.cleaned
   };
 
   const updated = [...currentSearches, newEntry];

@@ -1,52 +1,90 @@
-// Shared storage and validation helpers for contextual search definitions.
+// Shared storage, schema normalization, and validation helpers
+// for URL searches and generic form-autofill contextual actions.
 
 export const STORAGE_KEYS = Object.freeze({
   SEARCH_ENGINES: "searchEngines"
 });
 
+export const SEARCH_TYPES = Object.freeze({
+  URL: "url",
+  AUTOFILL: "autofill"
+});
+
+export const SUBMIT_MODES = Object.freeze({
+  NONE: "none",
+  ENTER: "enter",
+  CLICK: "click"
+});
+
+const GEMINI_EDITOR_SELECTOR =
+  'rich-textarea .ql-editor[contenteditable="true"], div.ql-editor[contenteditable="true"], [contenteditable="true"][role="textbox"]';
+const GEMINI_SEND_SELECTOR =
+  'button.send-button, button[aria-label*="Send" i], button[aria-label*="Envoyer" i]';
+
 export const DEFAULT_SEARCHES = Object.freeze([
   {
     id: "default-google",
+    type: SEARCH_TYPES.URL,
     name: "Google",
     url: "https://www.google.com/search?q=%s"
   },
   {
     id: "default-google-maps",
+    type: SEARCH_TYPES.URL,
     name: "Google Maps",
     url: "https://www.google.fr/maps/place/%s"
   },
   {
     id: "default-google-drive",
+    type: SEARCH_TYPES.URL,
     name: "Google Drive",
     url: "https://drive.google.com/drive/search?q=%s"
   },
   {
     id: "default-wikipedia",
+    type: SEARCH_TYPES.URL,
     name: "Wikipedia",
     url: "https://fr.wikipedia.org/wiki/Special:Search?search=%s"
   },
   {
     id: "default-gemini",
+    type: SEARCH_TYPES.AUTOFILL,
     name: "Gemini",
-    url: "https://gemini.google.com/app?q=%s&autosubmit=0"
+    url: "https://gemini.google.com/app",
+    selector: GEMINI_EDITOR_SELECTOR,
+    template: "%s",
+    submit: SUBMIT_MODES.NONE,
+    submitSelector: GEMINI_SEND_SELECTOR
   },
   {
     id: "default-gemini-explain",
+    type: SEARCH_TYPES.AUTOFILL,
     name: "Gemini - Explain",
-    url: "https://gemini.google.com/app?q=Explain%20simply%3A%20%s&autosubmit=0"
+    url: "https://gemini.google.com/app",
+    selector: GEMINI_EDITOR_SELECTOR,
+    template: "Explain simply: %s",
+    submit: SUBMIT_MODES.NONE,
+    submitSelector: GEMINI_SEND_SELECTOR
   },
   {
     id: "default-gemini-translate-fr",
+    type: SEARCH_TYPES.AUTOFILL,
     name: "Gemini - Translate to FR",
-    url: "https://gemini.google.com/app?q=Translate%20to%20French%3A%20%s&autosubmit=0"
+    url: "https://gemini.google.com/app",
+    selector: GEMINI_EDITOR_SELECTOR,
+    template: "Translate to French: %s",
+    submit: SUBMIT_MODES.NONE,
+    submitSelector: GEMINI_SEND_SELECTOR
   },
   {
     id: "default-chatgpt",
+    type: SEARCH_TYPES.URL,
     name: "ChatGPT",
     url: "https://chatgpt.com/?q=%s"
   },
   {
     id: "default-claude",
+    type: SEARCH_TYPES.URL,
     name: "Claude",
     url: "https://claude.ai/new?q=%s"
   }
@@ -64,22 +102,63 @@ export function createSearchId() {
 }
 
 /**
- * Validates a search entry name and URL template.
- * Returns { valid: boolean, error?: string, cleaned?: { name: string, url: string } }.
+ * Normalizes a stored entry so legacy entries without a type field
+ * default cleanly to type="url".
  */
-export function validateSearchInput(rawName, rawUrl) {
-  const name = String(rawName ?? "").trim();
-  const url = String(rawUrl ?? "").trim();
+export function normalizeSearchEntry(entry) {
+  if (!entry || typeof entry !== "object") {
+    return null;
+  }
+
+  const type = entry.type === SEARCH_TYPES.AUTOFILL ? SEARCH_TYPES.AUTOFILL : SEARCH_TYPES.URL;
+  const base = {
+    id: typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : createSearchId(),
+    type,
+    name: String(entry.name ?? "").trim(),
+    url: String(entry.url ?? "").trim()
+  };
+
+  if (type === SEARCH_TYPES.AUTOFILL) {
+    const submit = Object.values(SUBMIT_MODES).includes(entry.submit)
+      ? entry.submit
+      : SUBMIT_MODES.NONE;
+
+    return {
+      ...base,
+      selector: String(entry.selector ?? "").trim(),
+      template: String(entry.template ?? "%s").trim(),
+      submit,
+      submitSelector: String(entry.submitSelector ?? "").trim()
+    };
+  }
+
+  return base;
+}
+
+/**
+ * Validates either a legacy (rawName, rawUrl) pair or a full entry object
+ * supporting both type="url" and type="autofill".
+ * Returns { valid: boolean, error?: string, cleaned?: object }.
+ */
+export function validateSearchInput(inputOrName, rawUrl) {
+  const input =
+    typeof inputOrName === "object" && inputOrName !== null
+      ? inputOrName
+      : { type: SEARCH_TYPES.URL, name: inputOrName, url: rawUrl };
+
+  const type = input.type === SEARCH_TYPES.AUTOFILL ? SEARCH_TYPES.AUTOFILL : SEARCH_TYPES.URL;
+  const name = String(input.name ?? "").trim();
+  const url = String(input.url ?? "").trim();
 
   if (!name) {
     return { valid: false, error: "Search name is required." };
   }
 
   if (!url) {
-    return { valid: false, error: "Search URL is required." };
+    return { valid: false, error: "URL is required." };
   }
 
-  if (!url.includes("%s")) {
+  if (type === SEARCH_TYPES.URL && !url.includes("%s")) {
     return { valid: false, error: "Search URL must contain the %s placeholder." };
   }
 
@@ -87,15 +166,53 @@ export function validateSearchInput(rawName, rawUrl) {
     const sampleUrl = url.replaceAll("%s", "test");
     const parsed = new URL(sampleUrl);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return { valid: false, error: "Search URL must start with http:// or https://." };
+      return { valid: false, error: "URL must start with http:// or https://." };
     }
   } catch {
-    return { valid: false, error: "Search URL is not a valid URL." };
+    return { valid: false, error: "URL is not a valid web address." };
+  }
+
+  if (type === SEARCH_TYPES.AUTOFILL) {
+    const selector = String(input.selector ?? "").trim();
+    const template = String(input.template ?? "").trim();
+    const submit = Object.values(SUBMIT_MODES).includes(input.submit)
+      ? input.submit
+      : SUBMIT_MODES.NONE;
+    const submitSelector = String(input.submitSelector ?? "").trim();
+
+    if (!selector) {
+      return { valid: false, error: "CSS selector is required for form autofill." };
+    }
+
+    if (!template) {
+      return { valid: false, error: "Text template is required for form autofill." };
+    }
+
+    if (submit === SUBMIT_MODES.CLICK && !submitSelector) {
+      return { valid: false, error: "Submit button CSS selector is required for click submit mode." };
+    }
+
+    return {
+      valid: true,
+      cleaned: {
+        type,
+        name,
+        url,
+        selector,
+        template,
+        submit,
+        submitSelector
+      }
+    };
   }
 
   return {
     valid: true,
-    cleaned: { name, url }
+    cleaned: {
+      type,
+      name,
+      url
+    }
   };
 }
 
@@ -106,6 +223,21 @@ export function validateSearchInput(rawName, rawUrl) {
 export function buildSearchUrl(urlTemplate, query) {
   const encodedQuery = encodeURIComponent(String(query ?? "").trim());
   return urlTemplate.replaceAll("%s", () => encodedQuery);
+}
+
+/**
+ * Renders a plain-text autofill template using placeholders:
+ * %s (selected text), %url (source page URL), %title (source page title).
+ */
+export function renderTextTemplate(template, context) {
+  const selection = String(context?.selection ?? "").trim();
+  const pageUrl = String(context?.pageUrl ?? "").trim();
+  const pageTitle = String(context?.pageTitle ?? "").trim();
+
+  return String(template ?? "%s")
+    .replaceAll("%s", () => selection)
+    .replaceAll("%url", () => pageUrl)
+    .replaceAll("%title", () => pageTitle);
 }
 
 /**
@@ -124,7 +256,7 @@ export function sanitizeSearchList(rawList) {
       continue;
     }
 
-    const validation = validateSearchInput(entry.name, entry.url);
+    const validation = validateSearchInput(entry);
     if (!validation.valid) {
       continue;
     }
@@ -137,8 +269,7 @@ export function sanitizeSearchList(rawList) {
 
     result.push({
       id,
-      name: validation.cleaned.name,
-      url: validation.cleaned.url
+      ...validation.cleaned
     });
   }
 
@@ -179,7 +310,7 @@ export async function getSearches() {
     return cloneDefaultSearches();
   }
 
-  return stored;
+  return stored.map(normalizeSearchEntry).filter(Boolean);
 }
 
 /**
@@ -193,7 +324,7 @@ export async function ensureDefaultSearches() {
     await chrome.storage.sync.set({ [STORAGE_KEYS.SEARCH_ENGINES]: defaults });
     return defaults;
   }
-  return data[STORAGE_KEYS.SEARCH_ENGINES];
+  return data[STORAGE_KEYS.SEARCH_ENGINES].map(normalizeSearchEntry).filter(Boolean);
 }
 
 /**

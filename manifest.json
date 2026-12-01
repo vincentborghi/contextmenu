@@ -1,27 +1,20 @@
 {
   "manifest_version": 3,
   "name": "Custom Context Menu",
-  "version": "1.0.0",
-  "description": "Customizable right-click context menu with user-defined contextual searches and extensible actions.",
+  "version": "1.1.0",
+  "description": "Customizable right-click context menu with user-defined contextual searches and generic form autofill.",
   "permissions": [
     "contextMenus",
-    "storage"
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
   ],
   "background": {
     "service_worker": "src/background/service_worker.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://gemini.google.com/*"
-      ],
-      "js": [
-        "src/content/gemini_prompt.js"
-      ],
-      "run_at": "document_idle"
-    }
-  ],
   "action": {
     "default_title": "Custom Context Menu",
     "default_popup": "src/popup/popup.html",
