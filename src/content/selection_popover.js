@@ -1,6 +1,5 @@
-// Floating selection popover rendered inside an isolated Shadow DOM.
-// Shows a small green mouse pill near the cursor after selecting text;
-// hovering or clicking the pill opens the configured actions right under the cursor.
+// Floating selection quick-menu and instant translation popover rendered inside
+// an isolated Shadow DOM.
 
 (function initSelectionPopover() {
   if (window.__ccmSelectionPopoverLoaded) {
@@ -10,21 +9,64 @@
 
   const STORAGE_KEY_SEARCHES = "searchEngines";
   const STORAGE_KEY_UI = "uiSettings";
+  const STORAGE_KEY_TRANSLATE = "translateSettings";
   const HOST_ID = "ccm-selection-popover-host";
+
+  const TRANSLATE_LANGUAGES = [
+    ["fr", "French"],
+    ["en", "English"],
+    ["es", "Spanish"],
+    ["de", "German"],
+    ["it", "Italian"],
+    ["pt", "Portuguese"],
+    ["nl", "Dutch"],
+    ["pl", "Polish"],
+    ["ru", "Russian"],
+    ["ja", "Japanese"],
+    ["zh-CN", "Chinese (Simplified)"]
+  ];
 
   let enabled = true;
   let actions = [];
+  let translateSettings = {
+    position: "top",
+    targetLang: "fr",
+    fallbackLang: "en"
+  };
+
   let currentSelectionText = "";
   let hostEl = null;
+  let pillWrapperEl = null;
   let pillBtn = null;
   let menuEl = null;
+  let translateCardEl = null;
+  let translateSourceEl = null;
+  let translateLangSelectEl = null;
+  let translateBodyEl = null;
+  let translateCopyBtn = null;
+
   let isMenuOpen = false;
+  let isTranslateOpen = false;
   let hideMenuTimer = null;
   let anchorX = 0;
   let anchorY = 0;
+  let lastTranslatedText = "";
+  let lastSourceText = "";
+  let translateRequestSeq = 0;
+
+  function normalizeTranslate(raw) {
+    if (!raw || typeof raw !== "object") {
+      return { position: "top", targetLang: "fr", fallbackLang: "en" };
+    }
+    return {
+      position: typeof raw.position === "string" ? raw.position : "top",
+      targetLang: typeof raw.targetLang === "string" && raw.targetLang ? raw.targetLang : "fr",
+      fallbackLang: typeof raw.fallbackLang === "string" ? raw.fallbackLang : "en"
+    };
+  }
 
   function loadInitialState() {
-    chrome.storage.sync.get([STORAGE_KEY_SEARCHES, STORAGE_KEY_UI], (data) => {
+    chrome.storage.sync.get([STORAGE_KEY_SEARCHES, STORAGE_KEY_UI, STORAGE_KEY_TRANSLATE], (data) => {
       if (chrome.runtime.lastError) {
         return;
       }
@@ -34,8 +76,11 @@
       if (data[STORAGE_KEY_UI] && typeof data[STORAGE_KEY_UI] === "object") {
         enabled = data[STORAGE_KEY_UI].selectionPopoverEnabled !== false;
       }
+      if (data[STORAGE_KEY_TRANSLATE]) {
+        translateSettings = normalizeTranslate(data[STORAGE_KEY_TRANSLATE]);
+      }
       if (!enabled) {
-        hidePopover();
+        hidePillAndMenu();
       }
     });
   }
@@ -55,10 +100,41 @@
       const nextUi = changes[STORAGE_KEY_UI].newValue;
       enabled = !nextUi || nextUi.selectionPopoverEnabled !== false;
       if (!enabled) {
-        hidePopover();
+        hidePillAndMenu();
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEY_TRANSLATE)) {
+      translateSettings = normalizeTranslate(changes[STORAGE_KEY_TRANSLATE].newValue);
+      if (isMenuOpen) {
+        renderMenuItems();
       }
     }
   });
+
+  function isTranslateVisible() {
+    return translateSettings.position !== "hidden";
+  }
+
+  function isTranslateAtTop() {
+    return (
+      translateSettings.position === "top" ||
+      translateSettings.position === "inside_search_top"
+    );
+  }
+
+  function isTranslateAtBottom() {
+    return (
+      translateSettings.position === "bottom" ||
+      translateSettings.position === "inside_search_bottom"
+    );
+  }
+
+  function hasRunnableActions() {
+    return (
+      isTranslateVisible() ||
+      actions.some((item) => item && item.type !== "separator")
+    );
+  }
 
   function ensureDom() {
     if (hostEl && document.documentElement.contains(hostEl)) {
@@ -72,7 +148,6 @@
     hostEl.style.left = "0";
     hostEl.style.zIndex = "2147483647";
     hostEl.style.pointerEvents = "none";
-    hostEl.style.display = "none";
 
     const shadow = hostEl.attachShadow({ mode: "open" });
 
@@ -83,10 +158,14 @@
       }
       .wrapper {
         position: fixed;
+        display: none;
         pointer-events: auto;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         font-size: 13px;
         color: #0f172a;
+      }
+      .wrapper.visible {
+        display: block;
       }
       .pill {
         width: 28px;
@@ -108,8 +187,8 @@
       }
       .menu {
         position: fixed;
-        min-width: 190px;
-        max-width: 280px;
+        min-width: 195px;
+        max-width: 285px;
         max-height: 360px;
         overflow-y: auto;
         background: #ffffff;
@@ -169,15 +248,120 @@
         color: #15803d;
         flex-shrink: 0;
       }
+      .menu-item-tag-translate {
+        background: #e0f2fe;
+        color: #0369a1;
+      }
       .menu-separator {
         border: none;
         border-top: 1px solid #e2e8f0;
         margin: 4px 6px;
       }
+      .translate-card {
+        position: fixed;
+        display: none;
+        flex-direction: column;
+        width: 360px;
+        max-width: calc(100vw - 24px);
+        max-height: 360px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.24);
+        pointer-events: auto;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 13px;
+        color: #0f172a;
+        overflow: hidden;
+      }
+      .translate-card.open {
+        display: flex;
+      }
+      .translate-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+      }
+      .translate-langs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .lang-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 6px;
+        border-radius: 5px;
+        background: #e0f2fe;
+        color: #0369a1;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
+      .lang-arrow {
+        color: #64748b;
+        font-size: 12px;
+      }
+      .lang-select {
+        border: 1px solid #cbd5e1;
+        border-radius: 5px;
+        background: #ffffff;
+        color: #0f172a;
+        font-family: inherit;
+        font-size: 12px;
+        padding: 2px 6px;
+        cursor: pointer;
+      }
+      .translate-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      .t-btn {
+        border: 1px solid #cbd5e1;
+        border-radius: 5px;
+        background: #ffffff;
+        color: #334155;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 3px 8px;
+        cursor: pointer;
+      }
+      .t-btn:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+      }
+      .t-btn-close {
+        padding: 3px 7px;
+      }
+      .translate-body {
+        padding: 12px 14px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+        line-height: 1.5;
+        font-size: 13.5px;
+        color: #0f172a;
+        user-select: text;
+      }
+      .translate-body.loading {
+        color: #64748b;
+        font-style: italic;
+      }
+      .translate-body.error {
+        color: #dc2626;
+      }
     `;
 
-    const wrapper = document.createElement("div");
-    wrapper.className = "wrapper";
+    pillWrapperEl = document.createElement("div");
+    pillWrapperEl.className = "wrapper";
 
     pillBtn = document.createElement("button");
     pillBtn.type = "button";
@@ -212,8 +396,8 @@
     menuEl.className = "menu";
     menuEl.setAttribute("role", "menu");
 
-    // Prevent mousedown inside the popover from clearing the page text selection.
-    wrapper.addEventListener("mousedown", (event) => {
+    // Prevent mousedown inside the quick-menu from clearing page selection.
+    pillWrapperEl.addEventListener("mousedown", (event) => {
       event.preventDefault();
       event.stopPropagation();
     });
@@ -242,10 +426,98 @@
       scheduleHideMenu();
     });
 
-    wrapper.appendChild(pillBtn);
-    wrapper.appendChild(menuEl);
+    pillWrapperEl.appendChild(pillBtn);
+    pillWrapperEl.appendChild(menuEl);
+
+    // Build instant translation popover card.
+    translateCardEl = document.createElement("div");
+    translateCardEl.className = "translate-card";
+    translateCardEl.setAttribute("role", "dialog");
+    translateCardEl.setAttribute("aria-label", "Quick Translate");
+
+    const tHeader = document.createElement("div");
+    tHeader.className = "translate-header";
+
+    const tLangs = document.createElement("div");
+    tLangs.className = "translate-langs";
+
+    translateSourceEl = document.createElement("span");
+    translateSourceEl.className = "lang-badge";
+    translateSourceEl.textContent = "AUTO";
+
+    const arrow = document.createElement("span");
+    arrow.className = "lang-arrow";
+    arrow.textContent = "->";
+
+    translateLangSelectEl = document.createElement("select");
+    translateLangSelectEl.className = "lang-select";
+    translateLangSelectEl.setAttribute("aria-label", "Target language");
+    for (const [code, label] of TRANSLATE_LANGUAGES) {
+      const opt = document.createElement("option");
+      opt.value = code;
+      opt.textContent = label;
+      translateLangSelectEl.appendChild(opt);
+    }
+
+    translateLangSelectEl.addEventListener("change", () => {
+      if (lastSourceText) {
+        requestTranslation(lastSourceText, translateLangSelectEl.value, false);
+      }
+    });
+
+    tLangs.appendChild(translateSourceEl);
+    tLangs.appendChild(arrow);
+    tLangs.appendChild(translateLangSelectEl);
+
+    const tActions = document.createElement("div");
+    tActions.className = "translate-actions";
+
+    translateCopyBtn = document.createElement("button");
+    translateCopyBtn.type = "button";
+    translateCopyBtn.className = "t-btn";
+    translateCopyBtn.textContent = "Copy";
+    translateCopyBtn.addEventListener("click", () => {
+      if (!lastTranslatedText) {
+        return;
+      }
+      navigator.clipboard
+        .writeText(lastTranslatedText)
+        .then(() => {
+          translateCopyBtn.textContent = "Copied";
+          setTimeout(() => {
+            translateCopyBtn.textContent = "Copy";
+          }, 1400);
+        })
+        .catch(() => {
+          translateCopyBtn.textContent = "Failed";
+          setTimeout(() => {
+            translateCopyBtn.textContent = "Copy";
+          }, 1400);
+        });
+    });
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "t-btn t-btn-close";
+    closeBtn.textContent = "x";
+    closeBtn.title = "Close";
+    closeBtn.addEventListener("click", () => hideTranslateCard());
+
+    tActions.appendChild(translateCopyBtn);
+    tActions.appendChild(closeBtn);
+
+    tHeader.appendChild(tLangs);
+    tHeader.appendChild(tActions);
+
+    translateBodyEl = document.createElement("div");
+    translateBodyEl.className = "translate-body";
+
+    translateCardEl.appendChild(tHeader);
+    translateCardEl.appendChild(translateBodyEl);
+
     shadow.appendChild(style);
-    shadow.appendChild(wrapper);
+    shadow.appendChild(pillWrapperEl);
+    shadow.appendChild(translateCardEl);
 
     document.documentElement.appendChild(hostEl);
   }
@@ -264,65 +536,111 @@
     }, 200);
   }
 
+  function createTranslateMenuButton() {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "menu-item";
+    btn.setAttribute("role", "menuitem");
+
+    const label = document.createElement("span");
+    label.className = "menu-item-label";
+    label.textContent = "Quick Translate";
+    btn.appendChild(label);
+
+    const tag = document.createElement("span");
+    tag.className = "menu-item-tag menu-item-tag-translate";
+    tag.textContent = "Inline";
+    btn.appendChild(tag);
+
+    btn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const text = currentSelectionText;
+      const point = { x: anchorX, y: anchorY };
+      hidePillAndMenu();
+      openTranslatePopover(text, point);
+    });
+
+    return btn;
+  }
+
+  function appendSeparator() {
+    const hr = document.createElement("hr");
+    hr.className = "menu-separator";
+    hr.setAttribute("role", "separator");
+    menuEl.appendChild(hr);
+  }
+
   function renderMenuItems() {
     menuEl.textContent = "";
 
-    const header = document.createElement("div");
-    header.className = "menu-header";
-    header.textContent = "Search...";
-    menuEl.appendChild(header);
+    const hasSearchActions = actions.some((item) => item && item.type !== "separator");
 
-    for (const item of actions) {
-      if (item.type === "separator") {
-        const hr = document.createElement("hr");
-        hr.className = "menu-separator";
-        hr.setAttribute("role", "separator");
-        menuEl.appendChild(hr);
-        continue;
+    if (isTranslateAtTop()) {
+      menuEl.appendChild(createTranslateMenuButton());
+      if (hasSearchActions) {
+        appendSeparator();
       }
+    }
 
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "menu-item";
-      btn.setAttribute("role", "menuitem");
+    if (hasSearchActions) {
+      const header = document.createElement("div");
+      header.className = "menu-header";
+      header.textContent = "Search...";
+      menuEl.appendChild(header);
 
-      const label = document.createElement("span");
-      label.className = "menu-item-label";
-      label.textContent = item.name;
-      btn.appendChild(label);
+      for (const item of actions) {
+        if (item.type === "separator") {
+          appendSeparator();
+          continue;
+        }
 
-      if (item.type === "autofill") {
-        const tag = document.createElement("span");
-        tag.className = "menu-item-tag";
-        tag.textContent = "Fill";
-        btn.appendChild(tag);
-      }
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item";
+        btn.setAttribute("role", "menuitem");
 
-      btn.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const selectionCopy = currentSelectionText;
-        hidePopover();
+        const label = document.createElement("span");
+        label.className = "menu-item-label";
+        label.textContent = item.name;
+        btn.appendChild(label);
 
-        chrome.runtime.sendMessage({
-          type: "EXECUTE_SEARCH_ACTION",
-          searchId: item.id,
-          selectionText: selectionCopy,
-          pageUrl: window.location.href,
-          pageTitle: document.title
+        if (item.type === "autofill") {
+          const tag = document.createElement("span");
+          tag.className = "menu-item-tag";
+          tag.textContent = "Fill";
+          btn.appendChild(tag);
+        }
+
+        btn.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const selectionCopy = currentSelectionText;
+          hidePillAndMenu();
+
+          chrome.runtime.sendMessage({
+            type: "EXECUTE_SEARCH_ACTION",
+            searchId: item.id,
+            selectionText: selectionCopy,
+            pageUrl: window.location.href,
+            pageTitle: document.title
+          });
         });
-      });
 
-      menuEl.appendChild(btn);
+        menuEl.appendChild(btn);
+      }
+    }
+
+    if (isTranslateAtBottom()) {
+      if (hasSearchActions) {
+        appendSeparator();
+      }
+      menuEl.appendChild(createTranslateMenuButton());
     }
   }
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(value, max));
-  }
-
-  function hasRunnableActions() {
-    return actions.some((item) => item && item.type !== "separator");
   }
 
   function showPillAt(clientX, clientY) {
@@ -341,10 +659,9 @@
     anchorX = x;
     anchorY = y;
 
-    const wrapper = hostEl.shadowRoot.querySelector(".wrapper");
-    wrapper.style.left = x + "px";
-    wrapper.style.top = y + "px";
-    hostEl.style.display = "block";
+    pillWrapperEl.style.left = x + "px";
+    pillWrapperEl.style.top = y + "px";
+    pillWrapperEl.classList.add("visible");
   }
 
   function openMenu() {
@@ -382,13 +699,127 @@
     isMenuOpen = false;
   }
 
-  function hidePopover() {
+  function hidePillAndMenu() {
     cancelHideMenuTimer();
     closeMenu();
-    if (hostEl) {
-      hostEl.style.display = "none";
+    if (pillWrapperEl) {
+      pillWrapperEl.classList.remove("visible");
     }
     currentSelectionText = "";
+  }
+
+  function hideTranslateCard() {
+    if (translateCardEl) {
+      translateCardEl.classList.remove("open");
+    }
+    isTranslateOpen = false;
+    lastTranslatedText = "";
+    lastSourceText = "";
+  }
+
+  function getSelectionAnchorRect() {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0) {
+      const rect = sel.getRangeAt(0).getBoundingClientRect();
+      if (rect && (rect.width > 0 || rect.height > 0)) {
+        return rect;
+      }
+    }
+    return null;
+  }
+
+  function positionTranslateCard(preferredPoint) {
+    const margin = 12;
+    const cardRect = translateCardEl.getBoundingClientRect();
+    const selRect = getSelectionAnchorRect();
+
+    let left;
+    let top;
+
+    if (selRect) {
+      left = selRect.left;
+      top = selRect.bottom + 8;
+      if (top + cardRect.height > window.innerHeight - margin) {
+        top = selRect.top - cardRect.height - 8;
+      }
+    } else if (preferredPoint) {
+      left = preferredPoint.x;
+      top = preferredPoint.y + 12;
+    } else {
+      left = (window.innerWidth - cardRect.width) / 2;
+      top = 48;
+    }
+
+    left = clamp(left, margin, Math.max(margin, window.innerWidth - cardRect.width - margin));
+    top = clamp(top, margin, Math.max(margin, window.innerHeight - cardRect.height - margin));
+
+    translateCardEl.style.left = left + "px";
+    translateCardEl.style.top = top + "px";
+  }
+
+  function requestTranslation(text, targetLang, useFallback) {
+    const reqId = ++translateRequestSeq;
+    lastTranslatedText = "";
+    translateBodyEl.className = "translate-body loading";
+    translateBodyEl.textContent = "Translating...";
+    translateCopyBtn.textContent = "Copy";
+
+    chrome.runtime.sendMessage(
+      {
+        type: "TRANSLATE_TEXT",
+        text,
+        targetLang,
+        useFallback
+      },
+      (response) => {
+        if (reqId !== translateRequestSeq || !isTranslateOpen) {
+          return;
+        }
+        if (chrome.runtime.lastError || !response || !response.ok) {
+          const errMsg =
+            chrome.runtime.lastError?.message ||
+            response?.error ||
+            "Could not translate the selected text.";
+          translateBodyEl.className = "translate-body error";
+          translateBodyEl.textContent = errMsg;
+          return;
+        }
+
+        const { translatedText, detectedLang, targetLang: finalTarget } = response.result;
+        lastTranslatedText = translatedText;
+        translateSourceEl.textContent = String(detectedLang || "auto").toUpperCase();
+
+        if (finalTarget && translateLangSelectEl.querySelector('option[value="' + finalTarget + '"]')) {
+          translateLangSelectEl.value = finalTarget;
+        }
+
+        translateBodyEl.className = "translate-body";
+        translateBodyEl.textContent = translatedText || "(Empty translation)";
+        positionTranslateCard(null);
+      }
+    );
+  }
+
+  function openTranslatePopover(text, preferredPoint) {
+    const cleaned = String(text ?? "").trim();
+    if (!cleaned) {
+      return;
+    }
+
+    ensureDom();
+    hidePillAndMenu();
+
+    lastSourceText = cleaned;
+    translateSourceEl.textContent = "AUTO";
+    if (translateLangSelectEl.querySelector('option[value="' + translateSettings.targetLang + '"]')) {
+      translateLangSelectEl.value = translateSettings.targetLang;
+    }
+
+    translateCardEl.classList.add("open");
+    isTranslateOpen = true;
+    positionTranslateCard(preferredPoint);
+
+    requestTranslation(cleaned, translateSettings.targetLang, true);
   }
 
   function isEventInsideHost(event) {
@@ -434,7 +865,7 @@
           currentSelectionText = text;
           showPillAt(clientX, clientY);
         } else {
-          hidePopover();
+          hidePillAndMenu();
         }
       }, 15);
     },
@@ -447,14 +878,16 @@
       if (isEventInsideHost(event)) {
         return;
       }
-      hidePopover();
+      hidePillAndMenu();
+      hideTranslateCard();
     },
     true
   );
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      hidePopover();
+      hidePillAndMenu();
+      hideTranslateCard();
     }
   });
 
@@ -464,10 +897,19 @@
       if (isEventInsideHost(event)) {
         return;
       }
-      hidePopover();
+      hidePillAndMenu();
     },
     true
   );
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message && message.type === "OPEN_TRANSLATE_POPOVER") {
+      openTranslatePopover(message.selectionText, null);
+      sendResponse({ ok: true });
+      return true;
+    }
+    return false;
+  });
 
   loadInitialState();
 })();

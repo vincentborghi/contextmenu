@@ -3,12 +3,41 @@
 
 export const STORAGE_KEYS = Object.freeze({
   SEARCH_ENGINES: "searchEngines",
-  UI_SETTINGS: "uiSettings"
+  UI_SETTINGS: "uiSettings",
+  TRANSLATE_SETTINGS: "translateSettings"
 });
 
 export const DEFAULT_UI_SETTINGS = Object.freeze({
   selectionPopoverEnabled: true
 });
+
+export const TRANSLATE_POSITIONS = Object.freeze({
+  HIDDEN: "hidden",
+  TOP: "top",
+  BOTTOM: "bottom",
+  INSIDE_SEARCH_TOP: "inside_search_top",
+  INSIDE_SEARCH_BOTTOM: "inside_search_bottom"
+});
+
+export const DEFAULT_TRANSLATE_SETTINGS = Object.freeze({
+  position: TRANSLATE_POSITIONS.TOP,
+  targetLang: "fr",
+  fallbackLang: "en"
+});
+
+export const TRANSLATE_LANGUAGES = Object.freeze([
+  { code: "fr", label: "French" },
+  { code: "en", label: "English" },
+  { code: "es", label: "Spanish" },
+  { code: "de", label: "German" },
+  { code: "it", label: "Italian" },
+  { code: "pt", label: "Portuguese" },
+  { code: "nl", label: "Dutch" },
+  { code: "pl", label: "Polish" },
+  { code: "ru", label: "Russian" },
+  { code: "ja", label: "Japanese" },
+  { code: "zh-CN", label: "Chinese (Simplified)" }
+]);
 
 export const SEARCH_TYPES = Object.freeze({
   URL: "url",
@@ -396,4 +425,51 @@ export async function saveUiSettings(settings) {
   };
   await chrome.storage.sync.set({ [STORAGE_KEYS.UI_SETTINGS]: merged });
   return merged;
+}
+
+/**
+ * Normalizes translate settings with safe defaults.
+ */
+export function normalizeTranslateSettings(stored) {
+  if (!stored || typeof stored !== "object") {
+    return { ...DEFAULT_TRANSLATE_SETTINGS };
+  }
+
+  const validPositions = Object.values(TRANSLATE_POSITIONS);
+  const position = validPositions.includes(stored.position)
+    ? stored.position
+    : DEFAULT_TRANSLATE_SETTINGS.position;
+
+  const targetLang =
+    typeof stored.targetLang === "string" && stored.targetLang.trim()
+      ? stored.targetLang.trim()
+      : DEFAULT_TRANSLATE_SETTINGS.targetLang;
+
+  const fallbackLang =
+    typeof stored.fallbackLang === "string"
+      ? stored.fallbackLang.trim()
+      : DEFAULT_TRANSLATE_SETTINGS.fallbackLang;
+
+  return {
+    position,
+    targetLang,
+    fallbackLang
+  };
+}
+
+/**
+ * Loads Quick Translate settings from chrome.storage.sync.
+ */
+export async function getTranslateSettings() {
+  const data = await chrome.storage.sync.get(STORAGE_KEYS.TRANSLATE_SETTINGS);
+  return normalizeTranslateSettings(data[STORAGE_KEYS.TRANSLATE_SETTINGS]);
+}
+
+/**
+ * Saves Quick Translate settings to chrome.storage.sync.
+ */
+export async function saveTranslateSettings(settings) {
+  const normalized = normalizeTranslateSettings(settings);
+  await chrome.storage.sync.set({ [STORAGE_KEYS.TRANSLATE_SETTINGS]: normalized });
+  return normalized;
 }

@@ -1,7 +1,14 @@
-// Background service worker coordinating context menu modules.
+// Background service worker coordinating context menu modules and message handlers.
 
-import { STORAGE_KEYS, ensureDefaultSearches } from "../shared/storage.js";
+import {
+  STORAGE_KEYS,
+  TRANSLATE_POSITIONS,
+  ensureDefaultSearches,
+  getTranslateSettings
+} from "../shared/storage.js";
 import { executeSearchById, handleSearchMenuClick, registerSearchMenus } from "./search_menu.js";
+import { handleTranslateMenuClick, registerTranslateMenuItem } from "./translate_menu.js";
+import { translateText } from "./translate_service.js";
 
 // Serialize menu rebuilds to prevent duplicate ID errors on rapid updates.
 let rebuildQueue = Promise.resolve();
@@ -21,8 +28,22 @@ function rebuildContextMenus() {
   rebuildQueue = rebuildQueue
     .then(async () => {
       await removeAllMenus();
-      await registerSearchMenus();
-      // Future context menu feature modules can be registered here.
+      const translateSettings = await getTranslateSettings();
+      const pos = translateSettings.position;
+
+      if (pos === TRANSLATE_POSITIONS.TOP) {
+        await registerTranslateMenuItem(null);
+        await registerSearchMenus();
+      } else if (pos === TRANSLATE_POSITIONS.BOTTOM) {
+        await registerSearchMenus();
+        await registerTranslateMenuItem(null);
+      } else if (pos === TRANSLATE_POSITIONS.INSIDE_SEARCH_TOP) {
+        await registerSearchMenus({ translateInside: "top" });
+      } else if (pos === TRANSLATE_POSITIONS.INSIDE_SEARCH_BOTTOM) {
+        await registerSearchMenus({ translateInside: "bottom" });
+      } else {
+        await registerSearchMenus();
+      }
     })
     .catch((err) => {
       console.error("Error rebuilding context menus:", err);
@@ -44,19 +65,36 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName === "sync" && Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.SEARCH_ENGINES)) {
+  if (areaName !== "sync") {
+    return;
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.SEARCH_ENGINES) ||
+    Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.TRANSLATE_SETTINGS)
+  ) {
     rebuildContextMenus();
   }
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  handleSearchMenuClick(info, tab).catch((err) => {
-    console.error("Error handling context menu click:", err);
-  });
+  handleTranslateMenuClick(info, tab)
+    .then((handled) => {
+      if (!handled) {
+        return handleSearchMenuClick(info, tab);
+      }
+      return true;
+    })
+    .catch((err) => {
+      console.error("Error handling context menu click:", err);
+    });
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message && message.type === "EXECUTE_SEARCH_ACTION") {
+  if (!message || typeof message !== "object") {
+    return false;
+  }
+
+  if (message.type === "EXECUTE_SEARCH_ACTION") {
     executeSearchById(
       message.searchId,
       {
@@ -73,5 +111,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
     return true;
   }
+
+  if (message.type === "TRANSLATE_TEXT") {
+    getTranslateSettings()
+      .then((settings) => {
+        const targetLang = message.targetLang || settings.targetLang;
+        const useFallback = message.useFallback !== false;
+        return translateText(message.text, targetLang, settings.fallbackLang, useFallback);
+      })
+      .then((result) => sendResponse({ ok: true, result }))
+      .catch((err) => {
+        console.error("Error translating text:", err);
+        sendResponse({ ok: false, error: err.message || "Translation failed." });
+      });
+    return true;
+  }
+
   return false;
 });

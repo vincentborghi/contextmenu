@@ -36,6 +36,33 @@
     </section>
 
     <section class="card">
+      <h2>Quick Translate (Inline Popover)</h2>
+      <div class="translate-settings-grid">
+        <div class="field">
+          <label for="translate-position">Menu Position</label>
+          <select id="translate-position">
+            <option value="top">Top of context menu (before "Search...")</option>
+            <option value="bottom">Bottom of context menu (after "Search...")</option>
+            <option value="inside_search_top">Top of "Search..." submenu</option>
+            <option value="inside_search_bottom">Bottom of "Search..." submenu</option>
+            <option value="hidden">Hidden (do not show)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="translate-target-lang">Default Target Language</label>
+          <select id="translate-target-lang"></select>
+        </div>
+        <div class="field">
+          <label for="translate-fallback-lang">Auto-Switch Language (when source matches target)</label>
+          <select id="translate-fallback-lang"></select>
+        </div>
+      </div>
+      <p class="hint">
+        Translates selected text inline in a floating popover without opening a new tab (uses keyless Google Translate).
+      </p>
+    </section>
+
+    <section class="card">
       <h2>Add Action</h2>
       <form id="add-search-form" class="add-form" novalidate>
         <div class="add-form-primary">

@@ -7,6 +7,7 @@ import {
   renderTextTemplate
 } from "../shared/storage.js";
 import { executeAutofillAction } from "./autofill_engine.js";
+import { registerTranslateMenuItem } from "./translate_menu.js";
 
 export const SEARCH_ROOT_MENU_ID = "search-root";
 export const SEARCH_ITEM_PREFIX = "search:";
@@ -24,12 +25,14 @@ function createMenuItem(properties) {
 
 /**
  * Registers the "Search..." submenu and all configured search/autofill entries.
+ * Optionally includes Quick Translate at the top or bottom inside "Search...".
  */
-export async function registerSearchMenus() {
+export async function registerSearchMenus(options = {}) {
   const searches = await getSearches();
   const hasActions = searches.some((item) => item.type !== SEARCH_TYPES.SEPARATOR);
+  const translateInside = options.translateInside || null;
 
-  if (!hasActions) {
+  if (!hasActions && !translateInside) {
     return;
   }
 
@@ -38,6 +41,18 @@ export async function registerSearchMenus() {
     title: "Search...",
     contexts: ["selection"]
   });
+
+  if (translateInside === "top") {
+    await registerTranslateMenuItem(SEARCH_ROOT_MENU_ID);
+    if (hasActions) {
+      await createMenuItem({
+        id: SEARCH_ITEM_PREFIX + "translate-sep-top",
+        parentId: SEARCH_ROOT_MENU_ID,
+        type: "separator",
+        contexts: ["selection"]
+      });
+    }
+  }
 
   for (const item of searches) {
     if (item.type === SEARCH_TYPES.SEPARATOR) {
@@ -56,6 +71,18 @@ export async function registerSearchMenus() {
       title: item.name,
       contexts: ["selection"]
     });
+  }
+
+  if (translateInside === "bottom") {
+    if (hasActions) {
+      await createMenuItem({
+        id: SEARCH_ITEM_PREFIX + "translate-sep-bottom",
+        parentId: SEARCH_ROOT_MENU_ID,
+        type: "separator",
+        contexts: ["selection"]
+      });
+    }
+    await registerTranslateMenuItem(SEARCH_ROOT_MENU_ID);
   }
 }
 

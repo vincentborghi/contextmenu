@@ -5,13 +5,16 @@ import {
   SEARCH_TYPES,
   STORAGE_KEYS,
   SUBMIT_MODES,
+  TRANSLATE_LANGUAGES,
   createSearchId,
   getSearches,
+  getTranslateSettings,
   getUiSettings,
   reorderList,
   resetDefaultSearches,
   sanitizeSearchList,
   saveSearches,
+  saveTranslateSettings,
   saveUiSettings,
   validateSearchInput
 } from "../shared/storage.js";
@@ -39,6 +42,9 @@ const importFileEl = document.getElementById("import-file");
 const resetBtn = document.getElementById("reset-btn");
 const togglePopoverEl = document.getElementById("toggle-selection-popover");
 const addSeparatorBtn = document.getElementById("add-separator-btn");
+const translatePositionEl = document.getElementById("translate-position");
+const translateTargetLangEl = document.getElementById("translate-target-lang");
+const translateFallbackLangEl = document.getElementById("translate-fallback-lang");
 
 let searches = [];
 let editingId = null;
@@ -660,6 +666,54 @@ resetBtn.addEventListener("click", () => {
   });
 });
 
+function populateLanguageSelects() {
+  translateTargetLangEl.textContent = "";
+  translateFallbackLangEl.textContent = "";
+
+  const noneOpt = document.createElement("option");
+  noneOpt.value = "";
+  noneOpt.textContent = "Disabled";
+  translateFallbackLangEl.appendChild(noneOpt);
+
+  for (const lang of TRANSLATE_LANGUAGES) {
+    const targetOpt = document.createElement("option");
+    targetOpt.value = lang.code;
+    targetOpt.textContent = lang.label;
+    translateTargetLangEl.appendChild(targetOpt);
+
+    const fallbackOpt = document.createElement("option");
+    fallbackOpt.value = lang.code;
+    fallbackOpt.textContent = lang.label;
+    translateFallbackLangEl.appendChild(fallbackOpt);
+  }
+}
+
+function applyTranslateSettingsToUi(settings) {
+  translatePositionEl.value = settings.position;
+  translateTargetLangEl.value = settings.targetLang;
+  translateFallbackLangEl.value = settings.fallbackLang;
+}
+
+async function handleTranslateSettingsChange() {
+  await saveTranslateSettings({
+    position: translatePositionEl.value,
+    targetLang: translateTargetLangEl.value,
+    fallbackLang: translateFallbackLangEl.value
+  });
+  showBanner("Quick Translate settings saved.", "success");
+}
+
+populateLanguageSelects();
+
+[translatePositionEl, translateTargetLangEl, translateFallbackLangEl].forEach((selectEl) => {
+  selectEl.addEventListener("change", () => {
+    handleTranslateSettingsChange().catch((err) => {
+      console.error("Failed to save translate settings:", err);
+      showBanner("Could not save Quick Translate settings.", "error");
+    });
+  });
+});
+
 togglePopoverEl.addEventListener("change", () => {
   saveUiSettings({ selectionPopoverEnabled: togglePopoverEl.checked })
     .then(() => {
@@ -695,12 +749,18 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       })
       .catch((err) => console.error("Failed to reload UI settings:", err));
   }
+  if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.TRANSLATE_SETTINGS)) {
+    getTranslateSettings()
+      .then(applyTranslateSettingsToUi)
+      .catch((err) => console.error("Failed to reload translate settings:", err));
+  }
 });
 
-Promise.all([getSearches(), getUiSettings()])
-  .then(([loadedSearches, uiSettings]) => {
+Promise.all([getSearches(), getUiSettings(), getTranslateSettings()])
+  .then(([loadedSearches, uiSettings, translateSettings]) => {
     searches = loadedSearches;
     togglePopoverEl.checked = uiSettings.selectionPopoverEnabled;
+    applyTranslateSettingsToUi(translateSettings);
     renderSearches();
   })
   .catch((err) => {
