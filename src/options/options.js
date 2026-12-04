@@ -41,12 +41,19 @@ const importBtn = document.getElementById("import-btn");
 const importFileEl = document.getElementById("import-file");
 const resetBtn = document.getElementById("reset-btn");
 const togglePopoverEl = document.getElementById("toggle-selection-popover");
+const defaultHoverItemEl = document.getElementById("default-hover-item");
+const hoverDefaultSettingEl = document.getElementById("hover-default-setting");
 const addSeparatorBtn = document.getElementById("add-separator-btn");
 const translatePositionEl = document.getElementById("translate-position");
 const translateTargetLangEl = document.getElementById("translate-target-lang");
 const translateFallbackLangEl = document.getElementById("translate-fallback-lang");
 
 let searches = [];
+let currentUiSettings = {
+  selectionPopoverEnabled: true,
+  defaultHoverItemId: "default-google"
+};
+let currentTranslatePosition = "top";
 let editingId = null;
 let bannerTimer = null;
 let draggedIndex = null;
@@ -163,10 +170,43 @@ function attachDragHandlers(li, index) {
   });
 }
 
+function renderDefaultHoverOptions() {
+  defaultHoverItemEl.textContent = "";
+
+  const noneOpt = document.createElement("option");
+  noneOpt.value = "";
+  noneOpt.textContent = "None (open menu below icon)";
+  defaultHoverItemEl.appendChild(noneOpt);
+
+  if (currentTranslatePosition !== "hidden") {
+    const translateOpt = document.createElement("option");
+    translateOpt.value = "action:quick-translate";
+    translateOpt.textContent = "Quick Translate";
+    defaultHoverItemEl.appendChild(translateOpt);
+  }
+
+  for (const item of searches) {
+    if (item.type === SEARCH_TYPES.SEPARATOR) {
+      continue;
+    }
+    const opt = document.createElement("option");
+    opt.value = item.id;
+    opt.textContent = item.name;
+    defaultHoverItemEl.appendChild(opt);
+  }
+
+  const targetValue = currentUiSettings.defaultHoverItemId;
+  const hasMatch = Array.from(defaultHoverItemEl.options).some((opt) => opt.value === targetValue);
+  defaultHoverItemEl.value = hasMatch ? targetValue : "";
+
+  hoverDefaultSettingEl.classList.toggle("hidden", !togglePopoverEl.checked);
+}
+
 function renderSearches() {
   const actionCount = searches.filter((item) => item.type !== SEARCH_TYPES.SEPARATOR).length;
   totalCountEl.textContent = String(actionCount);
   searchListEl.textContent = "";
+  renderDefaultHoverOptions();
 
   if (searches.length === 0) {
     emptyStateEl.classList.remove("hidden");
@@ -689,17 +729,21 @@ function populateLanguageSelects() {
 }
 
 function applyTranslateSettingsToUi(settings) {
+  currentTranslatePosition = settings.position;
   translatePositionEl.value = settings.position;
   translateTargetLangEl.value = settings.targetLang;
   translateFallbackLangEl.value = settings.fallbackLang;
+  renderDefaultHoverOptions();
 }
 
 async function handleTranslateSettingsChange() {
+  currentTranslatePosition = translatePositionEl.value;
   await saveTranslateSettings({
     position: translatePositionEl.value,
     targetLang: translateTargetLangEl.value,
     fallbackLang: translateFallbackLangEl.value
   });
+  renderDefaultHoverOptions();
   showBanner("Quick Translate settings saved.", "success");
 }
 
@@ -715,6 +759,11 @@ populateLanguageSelects();
 });
 
 togglePopoverEl.addEventListener("change", () => {
+  currentUiSettings = {
+    ...currentUiSettings,
+    selectionPopoverEnabled: togglePopoverEl.checked
+  };
+  renderDefaultHoverOptions();
   saveUiSettings({ selectionPopoverEnabled: togglePopoverEl.checked })
     .then(() => {
       showBanner(
@@ -727,6 +776,21 @@ togglePopoverEl.addEventListener("change", () => {
     .catch((err) => {
       console.error("Failed to save UI settings:", err);
       showBanner("Could not save setting.", "error");
+    });
+});
+
+defaultHoverItemEl.addEventListener("change", () => {
+  currentUiSettings = {
+    ...currentUiSettings,
+    defaultHoverItemId: defaultHoverItemEl.value
+  };
+  saveUiSettings({ defaultHoverItemId: defaultHoverItemEl.value })
+    .then(() => {
+      showBanner("Default hover item saved.", "success");
+    })
+    .catch((err) => {
+      console.error("Failed to save default hover item:", err);
+      showBanner("Could not save default hover item.", "error");
     });
 });
 
@@ -745,7 +809,9 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.UI_SETTINGS)) {
     getUiSettings()
       .then((settings) => {
+        currentUiSettings = settings;
         togglePopoverEl.checked = settings.selectionPopoverEnabled;
+        renderDefaultHoverOptions();
       })
       .catch((err) => console.error("Failed to reload UI settings:", err));
   }
@@ -759,6 +825,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 Promise.all([getSearches(), getUiSettings(), getTranslateSettings()])
   .then(([loadedSearches, uiSettings, translateSettings]) => {
     searches = loadedSearches;
+    currentUiSettings = uiSettings;
     togglePopoverEl.checked = uiSettings.selectionPopoverEnabled;
     applyTranslateSettingsToUi(translateSettings);
     renderSearches();

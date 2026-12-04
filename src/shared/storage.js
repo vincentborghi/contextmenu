@@ -8,7 +8,8 @@ export const STORAGE_KEYS = Object.freeze({
 });
 
 export const DEFAULT_UI_SETTINGS = Object.freeze({
-  selectionPopoverEnabled: true
+  selectionPopoverEnabled: true,
+  defaultHoverItemId: "default-google"
 });
 
 export const TRANSLATE_POSITIONS = Object.freeze({
@@ -411,7 +412,11 @@ export async function getUiSettings() {
   }
   return {
     ...DEFAULT_UI_SETTINGS,
-    selectionPopoverEnabled: stored.selectionPopoverEnabled !== false
+    selectionPopoverEnabled: stored.selectionPopoverEnabled !== false,
+    defaultHoverItemId:
+      typeof stored.defaultHoverItemId === "string"
+        ? stored.defaultHoverItemId
+        : DEFAULT_UI_SETTINGS.defaultHoverItemId
   };
 }
 
@@ -419,9 +424,17 @@ export async function getUiSettings() {
  * Saves UI settings to chrome.storage.sync.
  */
 export async function saveUiSettings(settings) {
+  const current = await getUiSettings();
   const merged = {
-    ...DEFAULT_UI_SETTINGS,
-    selectionPopoverEnabled: settings?.selectionPopoverEnabled !== false
+    ...current,
+    selectionPopoverEnabled:
+      typeof settings?.selectionPopoverEnabled === "boolean"
+        ? settings.selectionPopoverEnabled
+        : current.selectionPopoverEnabled,
+    defaultHoverItemId:
+      typeof settings?.defaultHoverItemId === "string"
+        ? settings.defaultHoverItemId
+        : current.defaultHoverItemId
   };
   await chrome.storage.sync.set({ [STORAGE_KEYS.UI_SETTINGS]: merged });
   return merged;

@@ -11,6 +11,9 @@
   const STORAGE_KEY_UI = "uiSettings";
   const STORAGE_KEY_TRANSLATE = "translateSettings";
   const HOST_ID = "ccm-selection-popover-host";
+  const TRANSLATE_ITEM_ID = "action:quick-translate";
+  const DEFAULT_HOVER_ITEM_ID = "default-google";
+  const MENU_CLICK_GUARD_MS = 140;
 
   const TRANSLATE_LANGUAGES = [
     ["fr", "French"],
@@ -27,6 +30,7 @@
   ];
 
   let enabled = true;
+  let defaultHoverItemId = DEFAULT_HOVER_ITEM_ID;
   let actions = [];
   let translateSettings = {
     position: "top",
@@ -46,6 +50,7 @@
   let translateCopyBtn = null;
 
   let isMenuOpen = false;
+  let menuOpenedAt = 0;
   let isTranslateOpen = false;
   let hideMenuTimer = null;
   let anchorX = 0;
@@ -75,6 +80,9 @@
       }
       if (data[STORAGE_KEY_UI] && typeof data[STORAGE_KEY_UI] === "object") {
         enabled = data[STORAGE_KEY_UI].selectionPopoverEnabled !== false;
+        if (typeof data[STORAGE_KEY_UI].defaultHoverItemId === "string") {
+          defaultHoverItemId = data[STORAGE_KEY_UI].defaultHoverItemId;
+        }
       }
       if (data[STORAGE_KEY_TRANSLATE]) {
         translateSettings = normalizeTranslate(data[STORAGE_KEY_TRANSLATE]);
@@ -99,6 +107,10 @@
     if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEY_UI)) {
       const nextUi = changes[STORAGE_KEY_UI].newValue;
       enabled = !nextUi || nextUi.selectionPopoverEnabled !== false;
+      defaultHoverItemId =
+        nextUi && typeof nextUi.defaultHoverItemId === "string"
+          ? nextUi.defaultHoverItemId
+          : DEFAULT_HOVER_ITEM_ID;
       if (!enabled) {
         hidePillAndMenu();
       }
@@ -168,6 +180,8 @@
         display: block;
       }
       .pill {
+        position: relative;
+        z-index: 1;
         width: 28px;
         height: 28px;
         padding: 0;
@@ -187,6 +201,7 @@
       }
       .menu {
         position: fixed;
+        z-index: 2;
         min-width: 195px;
         max-width: 285px;
         max-height: 360px;
@@ -234,6 +249,9 @@
       .menu-item:hover {
         background: #eff6ff;
         color: #1d4ed8;
+      }
+      .menu-item-default {
+        font-weight: 600;
       }
       .menu-item-label {
         overflow: hidden;
@@ -406,16 +424,16 @@
       event.stopPropagation();
     });
 
-    pillBtn.addEventListener("mouseenter", () => {
+    pillBtn.addEventListener("mouseenter", (event) => {
       cancelHideMenuTimer();
-      openMenu();
+      openMenu(event);
     });
 
     pillBtn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
       cancelHideMenuTimer();
-      openMenu();
+      openMenu(event);
     });
 
     pillBtn.addEventListener("mouseleave", () => {
@@ -545,6 +563,7 @@
     btn.type = "button";
     btn.className = "menu-item";
     btn.setAttribute("role", "menuitem");
+    btn.dataset.itemId = TRANSLATE_ITEM_ID;
 
     const label = document.createElement("span");
     label.className = "menu-item-label";
@@ -559,6 +578,9 @@
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if (Date.now() - menuOpenedAt < MENU_CLICK_GUARD_MS) {
+        return;
+      }
       const text = currentSelectionText;
       const point = { x: anchorX, y: anchorY };
       hidePillAndMenu();
@@ -603,6 +625,7 @@
         btn.type = "button";
         btn.className = "menu-item";
         btn.setAttribute("role", "menuitem");
+        btn.dataset.itemId = item.id;
 
         const label = document.createElement("span");
         label.className = "menu-item-label";
@@ -619,6 +642,9 @@
         btn.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
+          if (Date.now() - menuOpenedAt < MENU_CLICK_GUARD_MS) {
+            return;
+          }
           const selectionCopy = currentSelectionText;
           hidePillAndMenu();
 
@@ -682,29 +708,84 @@
     pillWrapperEl.classList.add("visible");
   }
 
-  function openMenu() {
+  function findTargetHoverButton() {
+    if (!defaultHoverItemId) {
+      return null;
+    }
+
+    const candidates = Array.from(menuEl.querySelectorAll("button[data-item-id]"));
+    if (candidates.length === 0) {
+      return null;
+    }
+
+    const exact = candidates.find((el) => el.dataset.itemId === defaultHoverItemId);
+    if (exact) {
+      return exact;
+    }
+
+    const fallbackGoogle = candidates.find((el) => el.dataset.itemId === DEFAULT_HOVER_ITEM_ID);
+    return fallbackGoogle || candidates[0];
+  }
+
+  function openMenu(pointerEvent) {
     if (!hostEl || !hasRunnableActions()) {
       return;
     }
 
     renderMenuItems();
+
+    const margin = 10;
+    const maxAllowedHeight = Math.max(120, Math.min(360, window.innerHeight - 2 * margin));
+    menuEl.style.maxHeight = maxAllowedHeight + "px";
+
+    const targetBtn = findTargetHoverButton();
+    if (targetBtn) {
+      targetBtn.classList.add("menu-item-default");
+    }
+
     menuEl.classList.add("open");
+    menuEl.scrollTop = 0;
     isMenuOpen = true;
+    menuOpenedAt = Date.now();
 
-    const margin = 8;
     const menuRect = menuEl.getBoundingClientRect();
-    let left = anchorX;
-    let top = anchorY + 32;
+    let left;
+    let top;
 
-    if (left + menuRect.width > window.innerWidth - margin) {
-      left = window.innerWidth - menuRect.width - margin;
-    }
-    if (top + menuRect.height > window.innerHeight - margin) {
-      top = anchorY - menuRect.height - 4;
+    if (targetBtn) {
+      // If the menu overflows vertically and scrolls, bring the target item into view first.
+      if (menuEl.scrollHeight > menuEl.clientHeight) {
+        const desiredScroll =
+          targetBtn.offsetTop - menuEl.clientHeight / 2 + targetBtn.offsetHeight / 2;
+        menuEl.scrollTop = clamp(desiredScroll, 0, menuEl.scrollHeight - menuEl.clientHeight);
+      }
+
+      const pillRect = pillBtn.getBoundingClientRect();
+      const pointerX =
+        pointerEvent && typeof pointerEvent.clientX === "number"
+          ? pointerEvent.clientX
+          : pillRect.left + pillRect.width / 2;
+      const pointerY =
+        pointerEvent && typeof pointerEvent.clientY === "number"
+          ? pointerEvent.clientY
+          : pillRect.top + pillRect.height / 2;
+
+      const visibleItemOffsetTop = targetBtn.offsetTop - menuEl.scrollTop;
+      left = pointerX - 28;
+      top = pointerY - (visibleItemOffsetTop + targetBtn.offsetHeight / 2);
+    } else {
+      left = anchorX;
+      top = anchorY + 32;
+      if (top + menuRect.height > window.innerHeight - margin) {
+        top = anchorY - menuRect.height - 4;
+      }
     }
 
-    left = clamp(left, margin, Math.max(margin, window.innerWidth - menuRect.width - margin));
-    top = clamp(top, margin, Math.max(margin, window.innerHeight - menuRect.height - margin));
+    // Strict viewport clamping so the menu never renders off-screen.
+    const maxLeft = Math.max(margin, window.innerWidth - menuRect.width - margin);
+    const maxTop = Math.max(margin, window.innerHeight - menuRect.height - margin);
+    left = clamp(left, margin, maxLeft);
+    top = clamp(top, margin, maxTop);
 
     menuEl.style.left = left + "px";
     menuEl.style.top = top + "px";

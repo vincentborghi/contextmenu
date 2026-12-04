@@ -106,6 +106,13 @@ body {
   color: var(--muted);
 }
 
+.hover-default-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  max-width: 380px;
+}
+
 .translate-settings-grid {
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr;
