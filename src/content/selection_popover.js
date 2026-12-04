@@ -257,6 +257,10 @@
         border-top: 1px solid #e2e8f0;
         margin: 4px 6px;
       }
+      .menu-item-options {
+        color: #475569;
+        font-size: 12px;
+      }
       .translate-card {
         position: fixed;
         display: none;
@@ -637,6 +641,20 @@
       }
       menuEl.appendChild(createTranslateMenuButton());
     }
+
+    appendSeparator();
+    const optionsBtn = document.createElement("button");
+    optionsBtn.type = "button";
+    optionsBtn.className = "menu-item menu-item-options";
+    optionsBtn.setAttribute("role", "menuitem");
+    optionsBtn.textContent = "Options...";
+    optionsBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      hidePillAndMenu();
+      chrome.runtime.sendMessage({ type: "OPEN_OPTIONS_PAGE" });
+    });
+    menuEl.appendChild(optionsBtn);
   }
 
   function clamp(value, min, max) {

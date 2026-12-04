@@ -11,6 +11,7 @@ import { registerTranslateMenuItem } from "./translate_menu.js";
 
 export const SEARCH_ROOT_MENU_ID = "search-root";
 export const SEARCH_ITEM_PREFIX = "search:";
+export const OPTIONS_MENU_ID = "action:open-options";
 
 function createMenuItem(properties) {
   return new Promise((resolve) => {
@@ -84,6 +85,19 @@ export async function registerSearchMenus(options = {}) {
     }
     await registerTranslateMenuItem(SEARCH_ROOT_MENU_ID);
   }
+
+  await createMenuItem({
+    id: SEARCH_ITEM_PREFIX + "options-sep",
+    parentId: SEARCH_ROOT_MENU_ID,
+    type: "separator",
+    contexts: ["selection"]
+  });
+  await createMenuItem({
+    id: OPTIONS_MENU_ID,
+    parentId: SEARCH_ROOT_MENU_ID,
+    title: "Options...",
+    contexts: ["selection"]
+  });
 }
 
 /**

@@ -6,7 +6,12 @@ import {
   ensureDefaultSearches,
   getTranslateSettings
 } from "../shared/storage.js";
-import { executeSearchById, handleSearchMenuClick, registerSearchMenus } from "./search_menu.js";
+import {
+  OPTIONS_MENU_ID,
+  executeSearchById,
+  handleSearchMenuClick,
+  registerSearchMenus
+} from "./search_menu.js";
 import { handleTranslateMenuClick, registerTranslateMenuItem } from "./translate_menu.js";
 import { translateText } from "./translate_service.js";
 
@@ -77,6 +82,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (String(info.menuItemId ?? "") === OPTIONS_MENU_ID) {
+    chrome.runtime.openOptionsPage();
+    return;
+  }
+
   handleTranslateMenuClick(info, tab)
     .then((handled) => {
       if (!handled) {
@@ -125,6 +135,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: false, error: err.message || "Translation failed." });
       });
     return true;
+  }
+
+  if (message.type === "OPEN_OPTIONS_PAGE") {
+    chrome.runtime.openOptionsPage();
+    sendResponse({ ok: true });
+    return false;
   }
 
   return false;
