@@ -250,6 +250,55 @@ function renderSearches() {
   });
 }
 
+function createActionIconSvg(kind) {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+
+  const addPath = (d) => {
+    const p = document.createElementNS(svgNS, "path");
+    p.setAttribute("d", d);
+    svg.appendChild(p);
+  };
+
+  if (kind === "up") {
+    addPath("M18 15l-6-6-6 6");
+  } else if (kind === "down") {
+    addPath("M6 9l6 6 6-6");
+  } else if (kind === "edit") {
+    addPath("M12 20h9");
+    addPath("M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z");
+  } else if (kind === "delete") {
+    addPath("M3 6h18");
+    addPath("M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2");
+    addPath("M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6");
+    addPath("M10 11v6");
+    addPath("M14 11v6");
+  }
+
+  return svg;
+}
+
+function createIconButton(kind, label, variantClass, onClick, disabled = false) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn " + variantClass + " btn-icon";
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.disabled = disabled;
+  btn.appendChild(createActionIconSvg(kind));
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
 function renderSeparatorRow(li, item, index) {
   const handle = createDragHandle();
 
@@ -273,27 +322,15 @@ function renderSeparatorRow(li, item, index) {
   const actions = document.createElement("div");
   actions.className = "search-row-actions";
 
-  const upBtn = document.createElement("button");
-  upBtn.type = "button";
-  upBtn.className = "btn btn-secondary btn-sm";
-  upBtn.textContent = "Up";
-  upBtn.disabled = index === 0;
-  upBtn.title = "Move up";
-  upBtn.addEventListener("click", () => moveSearch(index, -1));
-
-  const downBtn = document.createElement("button");
-  downBtn.type = "button";
-  downBtn.className = "btn btn-secondary btn-sm";
-  downBtn.textContent = "Down";
-  downBtn.disabled = index === searches.length - 1;
-  downBtn.title = "Move down";
-  downBtn.addEventListener("click", () => moveSearch(index, 1));
-
-  const deleteBtn = document.createElement("button");
-  deleteBtn.type = "button";
-  deleteBtn.className = "btn btn-danger-outline btn-sm";
-  deleteBtn.textContent = "Delete";
-  deleteBtn.addEventListener("click", () => deleteSearch(item.id));
+  const upBtn = createIconButton("up", "Move up", "btn-secondary", () => moveSearch(index, -1), index === 0);
+  const downBtn = createIconButton(
+    "down",
+    "Move down",
+    "btn-secondary",
+    () => moveSearch(index, 1),
+    index === searches.length - 1
+  );
+  const deleteBtn = createIconButton("delete", "Delete separator", "btn-danger-outline", () => deleteSearch(item.id));
 
   actions.appendChild(upBtn);
   actions.appendChild(downBtn);
@@ -323,17 +360,23 @@ function renderReadRow(li, item, index) {
     nameEl.appendChild(pill);
   }
 
+  const incogPill = document.createElement("span");
   if (item.incognitoOption === INCOGNITO_MODES.SHOW) {
-    const incogPill = document.createElement("span");
     incogPill.className = "type-pill type-pill-incognito-on";
-    incogPill.textContent = "Incognito: Show";
-    nameEl.appendChild(incogPill);
+    incogPill.textContent = "Incognito: Always";
+    incogPill.title = "Always propose Incognito icon for this item";
   } else if (item.incognitoOption === INCOGNITO_MODES.HIDE) {
-    const incogPill = document.createElement("span");
     incogPill.className = "type-pill type-pill-incognito-off";
-    incogPill.textContent = "Incognito: Hide";
-    nameEl.appendChild(incogPill);
+    incogPill.textContent = "Incognito: Never";
+    incogPill.title = "Never propose Incognito icon for this item";
+  } else {
+    incogPill.className = "type-pill type-pill-incognito-default";
+    incogPill.textContent = "Incognito: Default";
+    incogPill.title = currentUiSettings.proposeIncognitoByDefault
+      ? "Follows global default (currently enabled)"
+      : "Follows global default (currently disabled)";
   }
+  nameEl.appendChild(incogPill);
 
   const urlEl = document.createElement("div");
   urlEl.className = "search-row-url";
@@ -353,36 +396,21 @@ function renderReadRow(li, item, index) {
   const actions = document.createElement("div");
   actions.className = "search-row-actions";
 
-  const upBtn = document.createElement("button");
-  upBtn.type = "button";
-  upBtn.className = "btn btn-secondary btn-sm";
-  upBtn.textContent = "Up";
-  upBtn.disabled = index === 0;
-  upBtn.title = "Move up";
-  upBtn.addEventListener("click", () => moveSearch(index, -1));
-
-  const downBtn = document.createElement("button");
-  downBtn.type = "button";
-  downBtn.className = "btn btn-secondary btn-sm";
-  downBtn.textContent = "Down";
-  downBtn.disabled = index === searches.length - 1;
-  downBtn.title = "Move down";
-  downBtn.addEventListener("click", () => moveSearch(index, 1));
-
-  const editBtn = document.createElement("button");
-  editBtn.type = "button";
-  editBtn.className = "btn btn-secondary btn-sm";
-  editBtn.textContent = "Edit";
-  editBtn.addEventListener("click", () => {
+  const upBtn = createIconButton("up", "Move up", "btn-secondary", () => moveSearch(index, -1), index === 0);
+  const downBtn = createIconButton(
+    "down",
+    "Move down",
+    "btn-secondary",
+    () => moveSearch(index, 1),
+    index === searches.length - 1
+  );
+  const editBtn = createIconButton("edit", "Edit " + item.name, "btn-secondary", () => {
     editingId = item.id;
     renderSearches();
   });
-
-  const deleteBtn = document.createElement("button");
-  deleteBtn.type = "button";
-  deleteBtn.className = "btn btn-danger-outline btn-sm";
-  deleteBtn.textContent = "Delete";
-  deleteBtn.addEventListener("click", () => deleteSearch(item.id));
+  const deleteBtn = createIconButton("delete", "Delete " + item.name, "btn-danger-outline", () =>
+    deleteSearch(item.id)
+  );
 
   actions.appendChild(upBtn);
   actions.appendChild(downBtn);
@@ -845,6 +873,9 @@ toggleIncognitoDefaultEl.addEventListener("change", () => {
     proposeIncognitoByDefault: toggleIncognitoDefaultEl.checked
   };
   updateIncognitoWarning();
+  if (!editingId) {
+    renderSearches();
+  }
   saveUiSettings({ proposeIncognitoByDefault: toggleIncognitoDefaultEl.checked })
     .then(() => {
       showBanner(

@@ -134,14 +134,21 @@ body {
   font-size: 12px;
 }
 
+.type-pill-incognito-default {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
 .type-pill-incognito-on {
-  background: #e2e8f0;
-  color: #1e293b;
+  background: #1e293b;
+  color: #ffffff;
 }
 
 .type-pill-incognito-off {
-  background: #f1f5f9;
-  color: #64748b;
+  background: #f8fafc;
+  color: #94a3b8;
+  border: 1px solid #e2e8f0;
 }
 
 .translate-settings-grid {
@@ -515,6 +522,15 @@ code {
 .btn-sm {
   padding: 5px 9px;
   font-size: 12px;
+}
+
+.btn-icon {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .btn-primary {
