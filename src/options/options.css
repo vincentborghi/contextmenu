@@ -110,7 +110,38 @@ body {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hover-default-row .field {
   max-width: 380px;
+}
+
+.toggle-sub-row {
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.incognito-warning {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 12px;
+}
+
+.type-pill-incognito-on {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.type-pill-incognito-off {
+  background: #f1f5f9;
+  color: #64748b;
 }
 
 .translate-settings-grid {
@@ -200,8 +231,8 @@ body {
 
 .add-form-primary {
   display: grid;
-  grid-template-columns: 150px 200px 1fr auto;
-  gap: 12px;
+  grid-template-columns: 135px 175px 1fr 125px auto;
+  gap: 10px;
   align-items: end;
 }
 
@@ -437,7 +468,7 @@ code {
 
 .edit-grid {
   display: grid;
-  grid-template-columns: 140px 180px 1fr;
+  grid-template-columns: 135px 170px 1fr 130px;
   gap: 10px;
   width: 100%;
 }

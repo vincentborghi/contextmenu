@@ -2,6 +2,7 @@
 // for both URL searches and generic form-autofill actions.
 
 import {
+  INCOGNITO_MODES,
   SEARCH_TYPES,
   STORAGE_KEYS,
   SUBMIT_MODES,
@@ -23,6 +24,7 @@ const addFormEl = document.getElementById("add-search-form");
 const newTypeEl = document.getElementById("new-type");
 const newNameEl = document.getElementById("new-name");
 const newUrlEl = document.getElementById("new-url");
+const newIncognitoEl = document.getElementById("new-incognito");
 const newUrlLabelEl = document.getElementById("new-url-label");
 const autofillFieldsEl = document.getElementById("autofill-fields");
 const newSelectorEl = document.getElementById("new-selector");
@@ -43,6 +45,8 @@ const resetBtn = document.getElementById("reset-btn");
 const togglePopoverEl = document.getElementById("toggle-selection-popover");
 const defaultHoverItemEl = document.getElementById("default-hover-item");
 const hoverDefaultSettingEl = document.getElementById("hover-default-setting");
+const toggleIncognitoDefaultEl = document.getElementById("toggle-incognito-default");
+const incognitoWarningEl = document.getElementById("incognito-permission-warning");
 const addSeparatorBtn = document.getElementById("add-separator-btn");
 const translatePositionEl = document.getElementById("translate-position");
 const translateTargetLangEl = document.getElementById("translate-target-lang");
@@ -51,8 +55,10 @@ const translateFallbackLangEl = document.getElementById("translate-fallback-lang
 let searches = [];
 let currentUiSettings = {
   selectionPopoverEnabled: true,
-  defaultHoverItemId: "default-google"
+  defaultHoverItemId: "default-google",
+  proposeIncognitoByDefault: false
 };
+let isIncognitoAllowed = true;
 let currentTranslatePosition = "top";
 let editingId = null;
 let bannerTimer = null;
@@ -170,6 +176,16 @@ function attachDragHandlers(li, index) {
   });
 }
 
+function updateIncognitoWarning() {
+  const anyIncognitoRequested =
+    currentUiSettings.proposeIncognitoByDefault ||
+    searches.some((item) => item.incognitoOption === INCOGNITO_MODES.SHOW);
+  const showWarning = Boolean(
+    togglePopoverEl.checked && anyIncognitoRequested && !isIncognitoAllowed
+  );
+  incognitoWarningEl.classList.toggle("hidden", !showWarning);
+}
+
 function renderDefaultHoverOptions() {
   defaultHoverItemEl.textContent = "";
 
@@ -200,6 +216,7 @@ function renderDefaultHoverOptions() {
   defaultHoverItemEl.value = hasMatch ? targetValue : "";
 
   hoverDefaultSettingEl.classList.toggle("hidden", !togglePopoverEl.checked);
+  updateIncognitoWarning();
 }
 
 function renderSearches() {
@@ -306,6 +323,18 @@ function renderReadRow(li, item, index) {
     nameEl.appendChild(pill);
   }
 
+  if (item.incognitoOption === INCOGNITO_MODES.SHOW) {
+    const incogPill = document.createElement("span");
+    incogPill.className = "type-pill type-pill-incognito-on";
+    incogPill.textContent = "Incognito: Show";
+    nameEl.appendChild(incogPill);
+  } else if (item.incognitoOption === INCOGNITO_MODES.HIDE) {
+    const incogPill = document.createElement("span");
+    incogPill.className = "type-pill type-pill-incognito-off";
+    incogPill.textContent = "Incognito: Hide";
+    nameEl.appendChild(incogPill);
+  }
+
   const urlEl = document.createElement("div");
   urlEl.className = "search-row-url";
   urlEl.textContent = item.url;
@@ -403,9 +432,23 @@ function renderEditRow(li, item) {
   urlInput.type = "url";
   urlInput.value = item.url;
 
+  const incognitoSelect = document.createElement("select");
+  [
+    [INCOGNITO_MODES.DEFAULT, "Use default"],
+    [INCOGNITO_MODES.SHOW, "Always show"],
+    [INCOGNITO_MODES.HIDE, "Never show"]
+  ].forEach(([val, label]) => {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    incognitoSelect.appendChild(opt);
+  });
+  incognitoSelect.value = item.incognitoOption || INCOGNITO_MODES.DEFAULT;
+
   topGrid.appendChild(createFieldWrapper("Mode", typeSelect));
   topGrid.appendChild(createFieldWrapper("Name", nameInput));
   topGrid.appendChild(createFieldWrapper("URL", urlInput));
+  topGrid.appendChild(createFieldWrapper("Incognito Icon", incognitoSelect));
 
   const autofillGrid = document.createElement("div");
   autofillGrid.className = "edit-autofill-grid";
@@ -480,6 +523,7 @@ function renderEditRow(li, item) {
       type: typeSelect.value,
       name: nameInput.value,
       url: urlInput.value,
+      incognitoOption: incognitoSelect.value,
       selector: selectorInput.value,
       template: templateInput.value,
       submit: submitSelect.value,
@@ -568,6 +612,7 @@ async function handleAddSubmit(event) {
     type: newTypeEl.value,
     name: newNameEl.value,
     url: newUrlEl.value,
+    incognitoOption: newIncognitoEl.value,
     selector: newSelectorEl.value,
     template: newTemplateEl.value,
     submit: newSubmitEl.value,
@@ -794,6 +839,27 @@ defaultHoverItemEl.addEventListener("change", () => {
     });
 });
 
+toggleIncognitoDefaultEl.addEventListener("change", () => {
+  currentUiSettings = {
+    ...currentUiSettings,
+    proposeIncognitoByDefault: toggleIncognitoDefaultEl.checked
+  };
+  updateIncognitoWarning();
+  saveUiSettings({ proposeIncognitoByDefault: toggleIncognitoDefaultEl.checked })
+    .then(() => {
+      showBanner(
+        toggleIncognitoDefaultEl.checked
+          ? "Incognito icon enabled by default."
+          : "Incognito icon disabled by default.",
+        "success"
+      );
+    })
+    .catch((err) => {
+      console.error("Failed to save incognito setting:", err);
+      showBanner("Could not save incognito setting.", "error");
+    });
+});
+
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "sync") {
     return;
@@ -811,6 +877,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       .then((settings) => {
         currentUiSettings = settings;
         togglePopoverEl.checked = settings.selectionPopoverEnabled;
+        toggleIncognitoDefaultEl.checked = settings.proposeIncognitoByDefault;
         renderDefaultHoverOptions();
       })
       .catch((err) => console.error("Failed to reload UI settings:", err));
@@ -822,11 +889,23 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
 });
 
-Promise.all([getSearches(), getUiSettings(), getTranslateSettings()])
-  .then(([loadedSearches, uiSettings, translateSettings]) => {
+function checkIncognitoPermission() {
+  return new Promise((resolve) => {
+    if (chrome.extension && typeof chrome.extension.isAllowedIncognitoAccess === "function") {
+      chrome.extension.isAllowedIncognitoAccess((allowed) => resolve(Boolean(allowed)));
+    } else {
+      resolve(true);
+    }
+  });
+}
+
+Promise.all([getSearches(), getUiSettings(), getTranslateSettings(), checkIncognitoPermission()])
+  .then(([loadedSearches, uiSettings, translateSettings, incognitoAllowed]) => {
     searches = loadedSearches;
     currentUiSettings = uiSettings;
+    isIncognitoAllowed = incognitoAllowed;
     togglePopoverEl.checked = uiSettings.selectionPopoverEnabled;
+    toggleIncognitoDefaultEl.checked = uiSettings.proposeIncognitoByDefault;
     applyTranslateSettingsToUi(translateSettings);
     renderSearches();
   })

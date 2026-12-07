@@ -279,11 +279,34 @@ function runAutofillInPage(payload) {
 }
 
 /**
- * Opens the target URL in a new tab and injects the generic autofill engine.
+ * Opens a URL in either a normal tab next to sourceTab or in an Incognito window
+ * (reusing an existing Incognito window when available).
  */
-export async function executeAutofillAction(entry, renderedText, sourceTab) {
+export async function openUrlInTab(url, sourceTab, incognito = false) {
+  if (incognito) {
+    const windows = await chrome.windows.getAll({ windowTypes: ["normal"] });
+    const existingIncognito = windows.find((win) => win.incognito && typeof win.id === "number");
+
+    if (existingIncognito) {
+      const tab = await chrome.tabs.create({
+        windowId: existingIncognito.id,
+        url,
+        active: true
+      });
+      await chrome.windows.update(existingIncognito.id, { focused: true });
+      return tab;
+    }
+
+    const createdWindow = await chrome.windows.create({
+      url,
+      incognito: true,
+      focused: true
+    });
+    return createdWindow?.tabs?.[0] || null;
+  }
+
   const tabOptions = {
-    url: entry.url,
+    url,
     active: true
   };
 
@@ -291,7 +314,14 @@ export async function executeAutofillAction(entry, renderedText, sourceTab) {
     tabOptions.index = sourceTab.index + 1;
   }
 
-  const createdTab = await chrome.tabs.create(tabOptions);
+  return chrome.tabs.create(tabOptions);
+}
+
+/**
+ * Opens the target URL in a new tab (normal or Incognito) and injects the generic autofill engine.
+ */
+export async function executeAutofillAction(entry, renderedText, sourceTab, incognito = false) {
+  const createdTab = await openUrlInTab(entry.url, sourceTab, incognito);
   if (!createdTab || typeof createdTab.id !== "number") {
     return;
   }

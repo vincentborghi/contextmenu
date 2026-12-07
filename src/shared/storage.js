@@ -9,7 +9,14 @@ export const STORAGE_KEYS = Object.freeze({
 
 export const DEFAULT_UI_SETTINGS = Object.freeze({
   selectionPopoverEnabled: true,
-  defaultHoverItemId: "default-google"
+  defaultHoverItemId: "default-google",
+  proposeIncognitoByDefault: false
+});
+
+export const INCOGNITO_MODES = Object.freeze({
+  DEFAULT: "default",
+  SHOW: "show",
+  HIDE: "hide"
 });
 
 export const TRANSLATE_POSITIONS = Object.freeze({
@@ -160,11 +167,16 @@ export function normalizeSearchEntry(entry) {
   }
 
   const type = entry.type === SEARCH_TYPES.AUTOFILL ? SEARCH_TYPES.AUTOFILL : SEARCH_TYPES.URL;
+  const incognitoOption = Object.values(INCOGNITO_MODES).includes(entry.incognitoOption)
+    ? entry.incognitoOption
+    : INCOGNITO_MODES.DEFAULT;
+
   const base = {
     id,
     type,
     name: String(entry.name ?? "").trim(),
-    url: String(entry.url ?? "").trim()
+    url: String(entry.url ?? "").trim(),
+    incognitoOption
   };
 
   if (type === SEARCH_TYPES.AUTOFILL) {
@@ -207,6 +219,9 @@ export function validateSearchInput(inputOrName, rawUrl) {
   const type = input.type === SEARCH_TYPES.AUTOFILL ? SEARCH_TYPES.AUTOFILL : SEARCH_TYPES.URL;
   const name = String(input.name ?? "").trim();
   const url = String(input.url ?? "").trim();
+  const incognitoOption = Object.values(INCOGNITO_MODES).includes(input.incognitoOption)
+    ? input.incognitoOption
+    : INCOGNITO_MODES.DEFAULT;
 
   if (!name) {
     return { valid: false, error: "Search name is required." };
@@ -256,6 +271,7 @@ export function validateSearchInput(inputOrName, rawUrl) {
         type,
         name,
         url,
+        incognitoOption,
         selector,
         template,
         submit,
@@ -269,7 +285,8 @@ export function validateSearchInput(inputOrName, rawUrl) {
     cleaned: {
       type,
       name,
-      url
+      url,
+      incognitoOption
     }
   };
 }
@@ -416,7 +433,8 @@ export async function getUiSettings() {
     defaultHoverItemId:
       typeof stored.defaultHoverItemId === "string"
         ? stored.defaultHoverItemId
-        : DEFAULT_UI_SETTINGS.defaultHoverItemId
+        : DEFAULT_UI_SETTINGS.defaultHoverItemId,
+    proposeIncognitoByDefault: stored.proposeIncognitoByDefault === true
   };
 }
 
@@ -434,7 +452,11 @@ export async function saveUiSettings(settings) {
     defaultHoverItemId:
       typeof settings?.defaultHoverItemId === "string"
         ? settings.defaultHoverItemId
-        : current.defaultHoverItemId
+        : current.defaultHoverItemId,
+    proposeIncognitoByDefault:
+      typeof settings?.proposeIncognitoByDefault === "boolean"
+        ? settings.proposeIncognitoByDefault
+        : current.proposeIncognitoByDefault
   };
   await chrome.storage.sync.set({ [STORAGE_KEYS.UI_SETTINGS]: merged });
   return merged;

@@ -38,6 +38,16 @@
           <label for="default-hover-item">Default item positioned directly under cursor on hover</label>
           <select id="default-hover-item"></select>
         </div>
+        <label class="toggle-row toggle-sub-row" for="toggle-incognito-default">
+          <input id="toggle-incognito-default" type="checkbox" />
+          <span>
+            <strong>By default, propose to open in Incognito window</strong>
+            <small>Shows a mask icon on the right of each item in the floating menu (also supports Shift+Click). Can be overridden per item below.</small>
+          </span>
+        </label>
+        <p id="incognito-permission-warning" class="incognito-warning hidden">
+          Chrome requires enabling <strong>Allow in Incognito</strong> for this extension in <code>chrome://extensions</code> -&gt; Details so Incognito windows can be opened and autofilled.
+        </p>
       </div>
     </section>
 
@@ -86,6 +96,14 @@
           <div class="field field-url">
             <label id="new-url-label" for="new-url">Search URL (must include <code>%s</code>)</label>
             <input id="new-url" type="url" placeholder="https://www.google.com/search?q=%s" required />
+          </div>
+          <div class="field">
+            <label for="new-incognito">Incognito Icon</label>
+            <select id="new-incognito">
+              <option value="default">Use default</option>
+              <option value="show">Always show</option>
+              <option value="hide">Never show</option>
+            </select>
           </div>
           <div class="field field-submit">
             <button type="submit" class="btn btn-primary">Add</button>

@@ -110,7 +110,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       {
         selectionText: message.selectionText,
         pageUrl: message.pageUrl,
-        pageTitle: message.pageTitle
+        pageTitle: message.pageTitle,
+        incognito: Boolean(message.incognito)
       },
       sender.tab
     )

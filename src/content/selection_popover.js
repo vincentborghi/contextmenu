@@ -31,6 +31,7 @@
 
   let enabled = true;
   let defaultHoverItemId = DEFAULT_HOVER_ITEM_ID;
+  let proposeIncognitoByDefault = false;
   let actions = [];
   let translateSettings = {
     position: "top",
@@ -83,6 +84,7 @@
         if (typeof data[STORAGE_KEY_UI].defaultHoverItemId === "string") {
           defaultHoverItemId = data[STORAGE_KEY_UI].defaultHoverItemId;
         }
+        proposeIncognitoByDefault = data[STORAGE_KEY_UI].proposeIncognitoByDefault === true;
       }
       if (data[STORAGE_KEY_TRANSLATE]) {
         translateSettings = normalizeTranslate(data[STORAGE_KEY_TRANSLATE]);
@@ -111,8 +113,11 @@
         nextUi && typeof nextUi.defaultHoverItemId === "string"
           ? nextUi.defaultHoverItemId
           : DEFAULT_HOVER_ITEM_ID;
+      proposeIncognitoByDefault = Boolean(nextUi && nextUi.proposeIncognitoByDefault === true);
       if (!enabled) {
         hidePillAndMenu();
+      } else if (isMenuOpen) {
+        renderMenuItems();
       }
     }
     if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEY_TRANSLATE)) {
@@ -252,6 +257,40 @@
       }
       .menu-item-default {
         font-weight: 600;
+      }
+      .menu-row {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        width: 100%;
+      }
+      .menu-row .menu-item {
+        flex: 1;
+        min-width: 0;
+      }
+      .menu-incognito-btn {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: #64748b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        opacity: 0.6;
+        transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+      }
+      .menu-row:hover .menu-incognito-btn {
+        opacity: 1;
+      }
+      .menu-incognito-btn:hover {
+        background: #1e293b;
+        color: #ffffff;
+        opacity: 1;
       }
       .menu-item-label {
         overflow: hidden;
@@ -590,6 +629,77 @@
     return btn;
   }
 
+  function shouldProposeIncognito(item) {
+    if (!item || item.type === "separator") {
+      return false;
+    }
+    if (item.incognitoOption === "show") {
+      return true;
+    }
+    if (item.incognitoOption === "hide") {
+      return false;
+    }
+    return proposeIncognitoByDefault;
+  }
+
+  function createIncognitoMaskSvg() {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("width", "15");
+    svg.setAttribute("height", "15");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.9");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+
+    // Stylized incognito mask (domino mask with two eye cutouts)
+    const maskPath = document.createElementNS(svgNS, "path");
+    maskPath.setAttribute(
+      "d",
+      "M2.5 11.5 C2.5 8.5 5 7 8.5 7 C10.4 7 11.3 8 12 8 C12.7 8 13.6 7 15.5 7 C19 7 21.5 8.5 21.5 11.5 C21.5 14.8 18.8 17 15.8 17 C13.8 17 12.8 15.6 12 15.6 C11.2 15.6 10.2 17 8.2 17 C5.2 17 2.5 14.8 2.5 11.5 Z"
+    );
+    maskPath.setAttribute("fill", "currentColor");
+    maskPath.setAttribute("stroke", "none");
+
+    const leftEye = document.createElementNS(svgNS, "ellipse");
+    leftEye.setAttribute("cx", "8.3");
+    leftEye.setAttribute("cy", "11.9");
+    leftEye.setAttribute("rx", "2.1");
+    leftEye.setAttribute("ry", "1.35");
+    leftEye.setAttribute("fill", "#ffffff");
+    leftEye.setAttribute("stroke", "none");
+
+    const rightEye = document.createElementNS(svgNS, "ellipse");
+    rightEye.setAttribute("cx", "15.7");
+    rightEye.setAttribute("cy", "11.9");
+    rightEye.setAttribute("rx", "2.1");
+    rightEye.setAttribute("ry", "1.35");
+    rightEye.setAttribute("fill", "#ffffff");
+    rightEye.setAttribute("stroke", "none");
+
+    svg.appendChild(maskPath);
+    svg.appendChild(leftEye);
+    svg.appendChild(rightEye);
+    return svg;
+  }
+
+  function triggerSearchAction(item, incognito) {
+    const selectionCopy = currentSelectionText;
+    hidePillAndMenu();
+
+    chrome.runtime.sendMessage({
+      type: "EXECUTE_SEARCH_ACTION",
+      searchId: item.id,
+      selectionText: selectionCopy,
+      pageUrl: window.location.href,
+      pageTitle: document.title,
+      incognito: Boolean(incognito)
+    });
+  }
+
   function appendSeparator() {
     const hr = document.createElement("hr");
     hr.className = "menu-separator";
@@ -645,19 +755,35 @@
           if (Date.now() - menuOpenedAt < MENU_CLICK_GUARD_MS) {
             return;
           }
-          const selectionCopy = currentSelectionText;
-          hidePillAndMenu();
-
-          chrome.runtime.sendMessage({
-            type: "EXECUTE_SEARCH_ACTION",
-            searchId: item.id,
-            selectionText: selectionCopy,
-            pageUrl: window.location.href,
-            pageTitle: document.title
-          });
+          triggerSearchAction(item, event.shiftKey);
         });
 
-        menuEl.appendChild(btn);
+        if (shouldProposeIncognito(item)) {
+          const row = document.createElement("div");
+          row.className = "menu-row";
+
+          const incogBtn = document.createElement("button");
+          incogBtn.type = "button";
+          incogBtn.className = "menu-incognito-btn";
+          incogBtn.title = "Open " + item.name + " in Incognito window (or Shift+Click)";
+          incogBtn.setAttribute("aria-label", "Open " + item.name + " in Incognito window");
+          incogBtn.appendChild(createIncognitoMaskSvg());
+
+          incogBtn.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (Date.now() - menuOpenedAt < MENU_CLICK_GUARD_MS) {
+              return;
+            }
+            triggerSearchAction(item, true);
+          });
+
+          row.appendChild(btn);
+          row.appendChild(incogBtn);
+          menuEl.appendChild(row);
+        } else {
+          menuEl.appendChild(btn);
+        }
       }
     }
 

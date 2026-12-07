@@ -6,7 +6,7 @@ import {
   getSearches,
   renderTextTemplate
 } from "../shared/storage.js";
-import { executeAutofillAction } from "./autofill_engine.js";
+import { executeAutofillAction, openUrlInTab } from "./autofill_engine.js";
 import { registerTranslateMenuItem } from "./translate_menu.js";
 
 export const SEARCH_ROOT_MENU_ID = "search-root";
@@ -109,6 +109,7 @@ export async function executeSearchById(searchId, context, tab) {
     return;
   }
 
+  const incognito = Boolean(context?.incognito);
   const searches = await getSearches();
   const target = searches.find((item) => item.id === searchId);
 
@@ -123,21 +124,12 @@ export async function executeSearchById(searchId, context, tab) {
       pageUrl: context?.pageUrl ?? tab?.url ?? "",
       pageTitle: context?.pageTitle ?? tab?.title ?? ""
     });
-    await executeAutofillAction(target, renderedText, tab);
+    await executeAutofillAction(target, renderedText, tab, incognito);
     return;
   }
 
   const destinationUrl = buildSearchUrl(target.url, selectionText);
-  const tabOptions = {
-    url: destinationUrl,
-    active: true
-  };
-
-  if (tab && typeof tab.index === "number") {
-    tabOptions.index = tab.index + 1;
-  }
-
-  await chrome.tabs.create(tabOptions);
+  await openUrlInTab(destinationUrl, tab, incognito);
 }
 
 /**
